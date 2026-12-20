@@ -2,16 +2,18 @@ import SwiftUI
 import UIKit
 
 enum Theme {
-    static let accent = Color(red: 0.49, green: 0.30, blue: 0.98)
+    /// Kullanıcının seçtiği vurgu rengi.
+    static var accent: Color {
+        AppSettings.shared.accent.color
+    }
 
-    static let gradient = LinearGradient(
-        colors: [
-            Color(red: 0.36, green: 0.22, blue: 0.90),
-            Color(red: 0.89, green: 0.25, blue: 0.65)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static var gradient: LinearGradient {
+        LinearGradient(
+            colors: [AppSettings.shared.accent.color, AppSettings.shared.accent.secondary],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 }
 
 @MainActor
@@ -34,6 +36,15 @@ extension Double {
         let m = (total % 3600) / 60
         let s = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
+    /// "2 sa 15 dk" gibi uzun süre.
+    var durationText: String {
+        guard isFinite, self >= 60 else { return "0 dk" }
+        let totalMinutes = Int(self) / 60
+        let h = totalMinutes / 60
+        let m = totalMinutes % 60
+        return h > 0 ? "\(h) sa \(m) dk" : "\(m) dk"
     }
 }
 

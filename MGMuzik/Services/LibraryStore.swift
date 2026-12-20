@@ -112,6 +112,14 @@ final class LibraryStore: ObservableObject {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
             let dest = Storage.musicDirectory.appendingPathComponent(url.lastPathComponent)
+
+            // Söz dosyaları (.lrc) şarkıyla aynı adla Music klasörüne kopyalanır.
+            if url.pathExtension.lowercased() == "lrc" {
+                try? FileManager.default.removeItem(at: dest)
+                if (try? FileManager.default.copyItem(at: url, to: dest)) == nil { failed += 1 }
+                continue
+            }
+
             if FileManager.default.fileExists(atPath: dest.path) { continue }
 
             do {
@@ -189,6 +197,105 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func addListening(_ id: UUID, seconds: Double) {
+        guard seconds > 0, let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].listenedSeconds += seconds
+        save()
+    }
+
+    // MARK: - Şarkı bilgilerini düzenleme
+
+    func updateTrack(_ track: Track, title: String, artist: String, album: String) {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        func clean(_ s: String, fallback: String) -> String {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? fallback : t
+        }
+        tracks[index].title = clean(title, fallback: tracks[index].title)
+        tracks[index].artist = clean(artist, fallback: "Bilinmeyen Sanatçı")
+        tracks[index].album = clean(album, fallback: "Bilinmeyen Albüm")
+        save()
+    }
+
+    func setArtwork(for track: Track, imageData: Data) {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }),
+              let jpeg = Self.downsizedJPEG(from: imageData) else { return }
+        if (try? jpeg.write(to: track.artworkURL)) != nil {
+            tracks[index].hasArtwork = true
+            ArtworkCache.remove(track)
+            save()
+        }
+    }
+
+    func removeArtwork(for track: Track) {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        try? FileManager.default.removeItem(at: track.artworkURL)
+        tracks[index].hasArtwork = false
+        ArtworkCache.remove(track)
+        save()
+    }
+
+    // MARK: - Yedekleme
+
+    /// Kitaplık bilgilerini (favoriler, çalma listeleri, istatistikler) bir JSON dosyasına yazar.
+    func makeBackupFile() -> URL? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(LibraryData(tracks: tracks, playlists: playlists)) else {
+            errorMessage = "Yedek oluşturulamadı."
+            return nil
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MG-Muzik-Yedek.json")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            errorMessage = "Yedek dosyası yazılamadı."
+            return nil
+        }
+    }
+
+    /// Yedekteki bilgileri, dosya adı eşleşen şarkılara uygular.
+    func restoreBackup(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        guard let data = try? Data(contentsOf: url),
+              let backup = try? JSONDecoder().decode(LibraryData.self, from: data) else {
+            errorMessage = "Yedek dosyası okunamadı."
+            return
+        }
+
+        var idMap: [UUID: UUID] = [:]
+        var matched = 0
+        for old in backup.tracks {
+            guard let index = tracks.firstIndex(where: { $0.fileName == old.fileName }) else { continue }
+            idMap[old.id] = tracks[index].id
+            tracks[index].title = old.title
+            tracks[index].artist = old.artist
+            tracks[index].album = old.album
+            tracks[index].isFavorite = old.isFavorite
+            tracks[index].playCount = old.playCount
+            tracks[index].lastPlayedAt = old.lastPlayedAt
+            tracks[index].listenedSeconds = old.listenedSeconds
+            matched += 1
+        }
+
+        for old in backup.playlists {
+            let mapped = old.trackIDs.compactMap { idMap[$0] }
+            if let index = playlists.firstIndex(where: { $0.name == old.name }) {
+                for id in mapped where !playlists[index].trackIDs.contains(id) {
+                    playlists[index].trackIDs.append(id)
+                }
+            } else {
+                playlists.append(Playlist(id: UUID(), name: old.name, trackIDs: mapped, createdAt: old.createdAt))
+            }
+        }
+
+        save()
+        errorMessage = "Yedek geri yüklendi. \(matched) şarkı eşleşti."
+    }
+
     // MARK: - Çalma listeleri
 
     @discardableResult
@@ -252,6 +359,19 @@ final class LibraryStore: ObservableObject {
         var artist: String?
         var album: String?
         var artworkData: Data?
+        var lyricsText: String?
+
+        if let allItems = try? await asset.load(.metadata) {
+            for item in allItems {
+                let identifier = item.identifier
+                if identifier == AVMetadataIdentifier.id3MetadataUnsynchronizedLyric
+                    || identifier == AVMetadataIdentifier.iTunesMetadataLyrics {
+                    if let text = try? await item.load(.stringValue), !text.isEmpty {
+                        lyricsText = text
+                    }
+                }
+            }
+        }
 
         if let items = try? await asset.load(.commonMetadata) {
             for item in items {
@@ -283,6 +403,10 @@ final class LibraryStore: ObservableObject {
             if (try? jpeg.write(to: artURL)) != nil { hasArtwork = true }
         }
 
+        if let text = lyricsText, !LyricsStore.hasSidecar(fileName: fileName) {
+            LyricsStore.store(text, trackID: id)
+        }
+
         return Track(
             id: id,
             title: clean(title) ?? (fileName as NSString).deletingPathExtension,
@@ -294,7 +418,8 @@ final class LibraryStore: ObservableObject {
             isFavorite: false,
             addedAt: Date(),
             playCount: 0,
-            lastPlayedAt: nil
+            lastPlayedAt: nil,
+            listenedSeconds: 0
         )
     }
 

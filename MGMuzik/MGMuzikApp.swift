@@ -12,7 +12,7 @@ struct MGMuzikApp: App {
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(ui)
-                .tint(Theme.accent)
+                .environmentObject(AppSettings.shared)
         }
     }
 }

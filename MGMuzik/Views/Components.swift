@@ -49,6 +49,12 @@ struct TrackRow: View {
 
 // MARK: - Etkileşimli şarkı hücresi (List içinde kullanılır)
 
+private enum CellSheet: String, Identifiable {
+    case playlist, edit
+
+    var id: String { rawValue }
+}
+
 struct TrackCell: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: AudioPlayerManager
@@ -59,7 +65,7 @@ struct TrackCell: View {
     /// Bir çalma listesinin içindeysek: silme yerine "listeden çıkar".
     var playlist: Playlist? = nil
 
-    @State private var showPlaylistPicker = false
+    @State private var sheet: CellSheet?
 
     var body: some View {
         Button {
@@ -109,9 +115,14 @@ struct TrackCell: View {
                 Label("Sıraya Ekle", systemImage: "text.badge.plus")
             }
             Button {
-                showPlaylistPicker = true
+                sheet = .playlist
             } label: {
                 Label("Çalma Listesine Ekle", systemImage: "music.note.list")
+            }
+            Button {
+                sheet = .edit
+            } label: {
+                Label("Bilgileri Düzenle", systemImage: "pencil")
             }
             Button {
                 library.toggleFavorite(track)
@@ -126,8 +137,13 @@ struct TrackCell: View {
                 Label("Kitaplıktan Sil", systemImage: "trash")
             }
         }
-        .sheet(isPresented: $showPlaylistPicker) {
-            AddToPlaylistSheet(track: track)
+        .sheet(item: $sheet) { item in
+            switch item {
+            case .playlist:
+                AddToPlaylistSheet(track: track)
+            case .edit:
+                TrackEditSheet(track: track)
+            }
         }
     }
 

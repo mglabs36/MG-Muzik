@@ -13,6 +13,13 @@ struct Track: Identifiable, Codable, Hashable {
     var addedAt: Date
     var playCount: Int
     var lastPlayedAt: Date?
+    /// Bu şarkıyı toplam kaç saniye dinlediğin.
+    var listenedSeconds: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, artist, album, fileName, duration, hasArtwork
+        case isFavorite, addedAt, playCount, lastPlayedAt, listenedSeconds
+    }
 
     var fileURL: URL {
         Storage.musicDirectory.appendingPathComponent(fileName)
@@ -20,5 +27,29 @@ struct Track: Identifiable, Codable, Hashable {
 
     var artworkURL: URL {
         Storage.artworkDirectory.appendingPathComponent("\(id.uuidString).jpg")
+    }
+
+    /// 30 dakikadan uzun kayıtlar veya .m4b dosyaları (sesli kitap, podcast).
+    var isLongForm: Bool {
+        duration > 1800 || fileName.lowercased().hasSuffix(".m4b")
+    }
+}
+
+extension Track {
+    /// Eski sürümlerde kaydedilmiş kitaplıklarla uyumlu çözümleme.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        artist = try c.decode(String.self, forKey: .artist)
+        album = try c.decode(String.self, forKey: .album)
+        fileName = try c.decode(String.self, forKey: .fileName)
+        duration = try c.decode(Double.self, forKey: .duration)
+        hasArtwork = try c.decodeIfPresent(Bool.self, forKey: .hasArtwork) ?? false
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        addedAt = try c.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
+        playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
+        lastPlayedAt = try c.decodeIfPresent(Date.self, forKey: .lastPlayedAt)
+        listenedSeconds = try c.decodeIfPresent(Double.self, forKey: .listenedSeconds) ?? 0
     }
 }

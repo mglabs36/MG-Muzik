@@ -22,9 +22,10 @@ extension View {
 struct MiniPlayerView: View {
     @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var ui: UIState
+    @EnvironmentObject private var library: LibraryStore
 
     var body: some View {
-        if let track = player.currentTrack {
+        if let track = library.tracks.first(where: { $0.id == player.currentTrack?.id }) ?? player.currentTrack {
             VStack(spacing: 6) {
                 HStack(spacing: 12) {
                     ArtworkView(track: track)

@@ -6,6 +6,8 @@ struct RootView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var ui: UIState
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -21,6 +23,9 @@ struct RootView: View {
             SearchView()
                 .tabItem { Label("Ara", systemImage: "magnifyingglass") }
         }
+        .tint(settings.accent.color)
+        .id(settings.accent)
+        .preferredColorScheme(settings.appearance.scheme)
         .sheet(isPresented: $ui.showPlayer) {
             PlayerView()
                 .preferredColorScheme(.dark)
@@ -28,10 +33,11 @@ struct RootView: View {
         }
         .sheet(isPresented: $ui.showSettings) {
             SettingsView()
+                .tint(settings.accent.color)
         }
         .fileImporter(
             isPresented: $ui.showImporter,
-            allowedContentTypes: [.audio],
+            allowedContentTypes: Storage.importTypes,
             allowsMultipleSelection: true
         ) { result in
             if case .success(let urls) = result {
@@ -59,8 +65,17 @@ struct RootView: View {
         .onReceive(player.trackStarted.receive(on: DispatchQueue.main)) { id in
             library.recordPlay(id)
         }
+        .onReceive(player.listeningRecorded.receive(on: DispatchQueue.main)) { entry in
+            library.addListening(entry.0, seconds: entry.1)
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active {
+                player.persistState()
+            }
+        }
         .task {
             await library.scanMusicFolder()
+            player.restore(tracks: library.tracks)
         }
     }
 }

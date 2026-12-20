@@ -28,6 +28,19 @@ struct LibraryRootView: View {
                     } label: {
                         row("Favoriler", icon: "heart.fill", count: library.favorites.count)
                     }
+                    NavigationLink {
+                        StatsView()
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "chart.bar.fill")
+                                .font(.title3)
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 28)
+                            Text("İstatistikler")
+                                .font(.body)
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
 
                 let recent = Array(library.recentlyAdded.prefix(6))

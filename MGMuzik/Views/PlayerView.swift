@@ -1,13 +1,20 @@
 import SwiftUI
 
+enum PlayerSheet: String, Identifiable {
+    case queue, lyrics, edit, playlist, equalizer
+
+    var id: String { rawValue }
+}
+
 struct PlayerView: View {
     @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showQueue = false
+    @State private var sheet: PlayerSheet?
 
-    /// Favori durumu kitaplıktaki güncel kayıttan okunur.
+    /// Favori durumu ve düzenlemeler kitaplıktaki güncel kayıttan okunur.
     private var track: Track? {
         library.tracks.first { $0.id == player.currentTrack?.id } ?? player.currentTrack
     }
@@ -45,11 +52,35 @@ struct PlayerView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(backgroundView)
-        .sheet(isPresented: $showQueue) {
-            QueueView()
+        .sheet(item: $sheet) { item in
+            sheetContent(item)
         }
         .onChange(of: player.currentTrack?.id) { id in
             if id == nil { dismiss() }
+        }
+    }
+
+    // MARK: Sayfalar
+
+    @ViewBuilder
+    private func sheetContent(_ item: PlayerSheet) -> some View {
+        switch item {
+        case .queue:
+            QueueView()
+        case .lyrics:
+            if let t = track {
+                LyricsView(track: t)
+            }
+        case .edit:
+            if let t = track {
+                TrackEditSheet(track: t)
+            }
+        case .playlist:
+            if let t = track {
+                AddToPlaylistSheet(track: t)
+            }
+        case .equalizer:
+            EqualizerSheet()
         }
     }
 
@@ -78,7 +109,29 @@ struct PlayerView: View {
                 }
             }
             Spacer()
-            Color.clear.frame(width: 44, height: 44)
+            Menu {
+                Button {
+                    sheet = .edit
+                } label: {
+                    Label("Bilgileri Düzenle", systemImage: "pencil")
+                }
+                Button {
+                    sheet = .playlist
+                } label: {
+                    Label("Çalma Listesine Ekle", systemImage: "music.note.list")
+                }
+                Button {
+                    sheet = .equalizer
+                } label: {
+                    Label("Ekolayzer", systemImage: "slider.vertical.3")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Diğer işlemler")
         }
         .padding(.horizontal, 12)
     }
@@ -122,16 +175,29 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel("Karışık çal")
 
-            Button {
-                Haptics.tap()
-                player.previous()
-            } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(Color.primary)
+            if player.isLongForm {
+                Button {
+                    Haptics.tap()
+                    player.skip(by: -15)
+                } label: {
+                    Image(systemName: "gobackward.15")
+                        .font(.system(size: 32))
+                        .foregroundStyle(Color.primary)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("15 saniye geri")
+            } else {
+                Button {
+                    Haptics.tap()
+                    player.previous()
+                } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(Color.primary)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Önceki şarkı")
             }
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("Önceki şarkı")
 
             Button {
                 Haptics.tap()
@@ -144,16 +210,29 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel(player.isPlaying ? "Duraklat" : "Oynat")
 
-            Button {
-                Haptics.tap()
-                player.next()
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(Color.primary)
+            if player.isLongForm {
+                Button {
+                    Haptics.tap()
+                    player.skip(by: 15)
+                } label: {
+                    Image(systemName: "goforward.15")
+                        .font(.system(size: 32))
+                        .foregroundStyle(Color.primary)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("15 saniye ileri")
+            } else {
+                Button {
+                    Haptics.tap()
+                    player.next()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 32))
+                        .foregroundStyle(Color.primary)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Sonraki şarkı")
             }
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("Sonraki şarkı")
 
             Button {
                 Haptics.tap()
@@ -174,11 +253,21 @@ struct PlayerView: View {
                 .frame(maxWidth: .infinity)
             sleepMenu
                 .frame(maxWidth: .infinity)
+            Button {
+                sheet = .lyrics
+            } label: {
+                Image(systemName: "quote.bubble")
+                    .font(.title3)
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 44, height: 44)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Şarkı sözleri")
             AirPlayButton()
                 .frame(width: 44, height: 44)
                 .frame(maxWidth: .infinity)
             Button {
-                showQueue = true
+                sheet = .queue
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.title3)
@@ -232,21 +321,26 @@ struct PlayerView: View {
         String(format: "%g×", Double(rate))
     }
 
-    /// Albüm kapağının baskın rengine göre değişen koyu gradyan.
-    private var backgroundView: some View {
-        let tint: Color
-        if let t = track, let ui = ArtworkCache.tint(for: t) {
-            tint = Color(ui)
-        } else {
-            tint = Theme.accent
+    private var backgroundTint: Color {
+        if settings.playerBackground == .artwork,
+           let t = track,
+           let color = ArtworkCache.tint(for: t) {
+            return Color(color)
         }
-        return ZStack {
+        return settings.accent.color
+    }
+
+    /// Seçilen stile göre koyu gradyan (albüm rengi, vurgu rengi veya siyah).
+    private var backgroundView: some View {
+        ZStack {
             Color.black
-            LinearGradient(
-                colors: [tint.opacity(0.95), tint.opacity(0.5), Color.black],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            if settings.playerBackground != .black {
+                LinearGradient(
+                    colors: [backgroundTint.opacity(0.95), backgroundTint.opacity(0.5), Color.black],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: track?.id)
