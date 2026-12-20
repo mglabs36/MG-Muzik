@@ -241,7 +241,7 @@ enum EQTap {
             process: tapProcess
         )
 
-        var tap: Unmanaged<MTAudioProcessingTap>?
+        var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(
             kCFAllocatorDefault,
             &callbacks,
@@ -254,7 +254,7 @@ enum EQTap {
         }
 
         let parameters = AVMutableAudioMixInputParameters(track: track)
-        parameters.audioTapProcessor = created.takeRetainedValue()
+        parameters.audioTapProcessor = created
         let mix = AVMutableAudioMix()
         mix.inputParameters = [parameters]
         return mix
