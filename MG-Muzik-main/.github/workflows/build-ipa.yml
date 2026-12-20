@@ -1,0 +1,81 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Yüklenen kaynak zip dosyasını aç (varsa)
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            for z in "${zips[@]}"; do
+              echo "Açılıyor: $z"
+              unzip -oq "$z"
+              rm -f "$z"
+            done
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Kaynak dosyalar zip içinden açıldı" || true
+            git push || echo "Push yapılamadı, derleme yine de devam ediyor."
+          else
+            echo "Zip dosyası yok, repodaki dosyalar kullanılacak."
+          fi
+
+      - name: Uygulama ikonunu üret
+        run: python3 scripts/make_icon.py
+
+      - name: XcodeGen kur
+        run: brew install xcodegen
+
+      - name: Xcode projesini oluştur
+        run: xcodegen generate
+
+      - name: Derle (imzasız archive)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project MGMuzik.xcodeproj \
+            -scheme MGMuzik \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/MGMuzik.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: IPA paketle
+        run: |
+          mkdir -p build/Payload
+          cp -R build/MGMuzik.xcarchive/Products/Applications/MGMuzik.app build/Payload/
+          cd build
+          zip -qry MG-Muzik.ipa Payload
+          ls -lh MG-Muzik.ipa
+
+      - name: IPA dosyasını Artifact olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: MG-Muzik-ipa
+          path: build/MG-Muzik.ipa
+
+      - name: Release olarak yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: MG Müzik - Son Sürüm
+          body: "SideStore ile yüklemek için MG-Muzik.ipa dosyasını indir."
+          files: build/MG-Muzik.ipa
+          make_latest: true
