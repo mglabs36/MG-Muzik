@@ -1,0 +1,71 @@
+import SwiftUI
+
+struct LibraryRootView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var ui: UIState
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink {
+                        SongsView(scope: .all)
+                    } label: {
+                        row("Şarkılar", icon: "music.note", count: library.tracks.count)
+                    }
+                    NavigationLink {
+                        AlbumsView()
+                    } label: {
+                        row("Albümler", icon: "square.stack.fill", count: library.albums.count)
+                    }
+                    NavigationLink {
+                        ArtistsView()
+                    } label: {
+                        row("Sanatçılar", icon: "music.mic", count: library.artists.count)
+                    }
+                    NavigationLink {
+                        SongsView(scope: .favorites)
+                    } label: {
+                        row("Favoriler", icon: "heart.fill", count: library.favorites.count)
+                    }
+                }
+
+                let recent = Array(library.recentlyAdded.prefix(6))
+                if !recent.isEmpty {
+                    Section("Son Eklenenler") {
+                        ForEach(recent) { track in
+                            TrackCell(track: track, context: recent)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Kitaplık")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        ui.showImporter = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Müzik ekle")
+                }
+            }
+        }
+        .miniPlayerInset()
+    }
+
+    private func row(_ title: String, icon: String, count: Int) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 28)
+            Text(title)
+                .font(.body)
+            Spacer()
+            Text("\(count)")
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
