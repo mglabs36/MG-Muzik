@@ -4,12 +4,12 @@ import UIKit
 enum Theme {
     /// Kullanıcının seçtiği vurgu rengi.
     static var accent: Color {
-        AppSettings.shared.accent.color
+        AppSettings.shared.tint
     }
 
     static var gradient: LinearGradient {
         LinearGradient(
-            colors: [AppSettings.shared.accent.color, AppSettings.shared.accent.secondary],
+            colors: [AppSettings.shared.tint, AppSettings.shared.secondaryTint],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -49,6 +49,36 @@ extension Double {
 }
 
 extension UIImage {
+    /// Görseldeki en canlı baskın renk (24x24'e küçültüp ton kümelerine ayırarak).
+    var vividColor: UIColor? {
+        guard let cgImage else { return nil }
+        let n = 24
+        var pixels = [UInt8](repeating: 0, count: n * n * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard drawn else { return nil }
+        var weight = [CGFloat](repeating: 0, count: 12)
+        var sum = [[CGFloat]](repeating: [0, 0, 0], count: 12)
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = CGFloat(pixels[i]) / 255, g = CGFloat(pixels[i + 1]) / 255, b = CGFloat(pixels[i + 2]) / 255
+            let top = max(r, g, b), low = min(r, g, b), d = top - low
+            guard d > 0.08, top > 0.15 else { continue }
+            var hue = top == r ? (g - b) / d : (top == g ? 2 + (b - r) / d : 4 + (r - g) / d)
+            if hue < 0 { hue += 6 }
+            let bin = min(11, Int(hue * 2)), w = d * top
+            weight[bin] += w
+            sum[bin][0] += r * w; sum[bin][1] += g * w; sum[bin][2] += b * w
+        }
+        guard let best = weight.indices.max(by: { weight[$0] < weight[$1] }), weight[best] > 4 else { return nil }
+        let w = weight[best]
+        return UIColor(red: sum[best][0] / w, green: sum[best][1] / w, blue: sum[best][2] / w, alpha: 1)
+    }
+
     /// Görselin ortalama rengi (1x1 piksele küçültülerek hesaplanır).
     var averageColor: UIColor? {
         guard let cgImage = cgImage else { return nil }

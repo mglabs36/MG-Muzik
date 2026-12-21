@@ -2,5 +2,4 @@
 build/
 DerivedData/
 *.xcodeproj
-Config/Info.plist
-MGMuzik/Assets.xcassets/AppIcon.appiconset/icon.png
+Config/

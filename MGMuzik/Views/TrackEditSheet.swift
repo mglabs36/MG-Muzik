@@ -3,7 +3,6 @@ import PhotosUI
 
 struct TrackEditSheet: View {
     @EnvironmentObject private var library: LibraryStore
-    @EnvironmentObject private var player: AudioPlayerManager
     @Environment(\.dismiss) private var dismiss
 
     let track: Track
@@ -11,6 +10,10 @@ struct TrackEditSheet: View {
     @State private var title: String
     @State private var artist: String
     @State private var album: String
+    @State private var genre: String
+    @State private var year: String
+    @State private var number: String
+    @State private var canWriteFile = true
     @State private var pickerItem: PhotosPickerItem?
     @State private var pendingJPEG: Data?
     @State private var pendingImage: UIImage?
@@ -19,22 +22,18 @@ struct TrackEditSheet: View {
     @State private var isSaving = false
     @State private var notice: String?
 
-    private static let unknownArtist = "Bilinmeyen Sanatçı"
-    private static let unknownAlbum = "Bilinmeyen Albüm"
-
     init(track: Track) {
         self.track = track
         _title = State(initialValue: track.title)
-        _artist = State(initialValue: track.artist)
-        _album = State(initialValue: track.album)
+        _artist = State(initialValue: track.hasKnownArtist ? track.artist : "")
+        _album = State(initialValue: track.hasKnownAlbum ? track.album : "")
+        _genre = State(initialValue: track.genre)
+        _year = State(initialValue: track.year)
+        _number = State(initialValue: track.trackNumber)
     }
 
     private var current: Track {
-        library.tracks.first(where: { $0.id == track.id }) ?? track
-    }
-
-    private var canWriteFile: Bool {
-        TagWriter.canWrite(fileName: current.fileName)
+        library.track(track.id) ?? track
     }
 
     private var hasShownArtwork: Bool {
@@ -68,9 +67,12 @@ struct TrackEditSheet: View {
                 }
 
                 Section("Bilgiler") {
-                    TextField("Şarkı adı", text: $title)
-                    TextField("Sanatçı", text: $artist)
-                    TextField("Albüm", text: $album)
+                    field("Başlık", $title)
+                    field("Sanatçı", $artist)
+                    field("Albüm", $album)
+                    field("Tür", $genre)
+                    field("Yıl", $year).keyboardType(.numberPad)
+                    field("Parça No", $number, prompt: "3 veya 3/12").keyboardType(.numbersAndPunctuation)
                 }
 
                 Section {
@@ -107,7 +109,11 @@ struct TrackEditSheet: View {
                     .disabled(isSaving)
                 }
             }
-            .onChange(of: pickerItem) { item in
+            .task {
+                let url = current.fileURL
+                canWriteFile = await Task.detached { TagIO.canWrite(url) }.value
+            }
+            .onChange(of: pickerItem) { _, item in
                 guard let item = item else { return }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self),
@@ -134,9 +140,15 @@ struct TrackEditSheet: View {
         }
     }
 
+    private func field(_ label: String, _ text: Binding<String>, prompt: String = "Boş") -> some View {
+        LabeledContent(label) {
+            TextField(prompt, text: text).multilineTextAlignment(.trailing)
+        }
+    }
+
     private var footerText: String {
         if canWriteFile && writeToFile {
-            return "Değişiklikler hem MG Müzik'e hem de ses dosyasının kendisine yazılır. Dosya önce geçici bir kopyada yazılıp doğrulanır; sorun çıkarsa orijinal dosya korunur."
+            return "Bilgiler ve kapak ses dosyasının içine yazılır; dosyayı başka uygulamada açınca da görünür. Dosya önce geçici bir kopyada yazılıp doğrulanır; sorun çıkarsa orijinal dosya korunur."
         }
         return "Değişiklikler yalnızca MG Müzik içinde saklanır; ses dosyasının kendisi değişmez."
     }
@@ -155,53 +167,20 @@ struct TrackEditSheet: View {
         }
     }
 
-    private func clean(_ text: String, fallback: String) -> String {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? fallback : t
-    }
-
     private func save() async {
+        func trimmed(_ t: String) -> String { t.trimmingCharacters(in: .whitespacesAndNewlines) }
         let base = current
-        let newTitle = clean(title, fallback: base.title)
-        let newArtist = clean(artist, fallback: Self.unknownArtist)
-        let newAlbum = clean(album, fallback: Self.unknownAlbum)
-
-        var fileNote: String?
-        var fileWritten = false
-
-        if canWriteFile && writeToFile {
-            isSaving = true
-            let values = TagValues(
-                title: newTitle,
-                artist: newArtist == Self.unknownArtist ? "" : newArtist,
-                album: newAlbum == Self.unknownAlbum ? "" : newAlbum,
-                artwork: pendingJPEG,
-                removeArtwork: removeArt
-            )
-            do {
-                try await TagWriter.write(values, to: base.fileURL)
-                fileWritten = true
-            } catch {
-                fileNote = "Ses dosyasına yazılamadı: \(error.localizedDescription) Değişiklikler yalnızca uygulamada kaydedildi."
-            }
-            isSaving = false
-        }
-
-        library.updateTrack(base, title: newTitle, artist: newArtist, album: newAlbum)
-        if let jpeg = pendingJPEG {
-            library.setArtwork(for: base, imageData: jpeg)
-        } else if removeArt {
-            library.removeArtwork(for: base)
-        }
-
-        if let updated = library.tracks.first(where: { $0.id == base.id }) {
-            player.refreshCurrent(updated)
-            if fileWritten { player.reloadCurrentFile(updated) }
-        }
+        let values = TagValues(
+            title: trimmed(title).isEmpty ? base.title : trimmed(title), artist: trimmed(artist), album: trimmed(album),
+            genre: trimmed(genre), year: trimmed(year), trackNumber: trimmed(number),
+            artwork: pendingJPEG, removeArtwork: removeArt && pendingJPEG == nil
+        )
+        isSaving = true
+        let problem = await library.saveTags(base, values, toFile: canWriteFile && writeToFile)
+        isSaving = false
         Haptics.success()
-
-        if let note = fileNote {
-            notice = note
+        if let problem {
+            notice = "Ses dosyasına yazılamadı: \(problem) Değişiklikler yalnızca uygulamada kaydedildi."
         } else {
             dismiss()
         }

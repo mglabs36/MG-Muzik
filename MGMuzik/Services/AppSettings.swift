@@ -78,44 +78,201 @@ enum PlayerBackgroundStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// Kullanıcının görünüm tercihleri (UserDefaults'ta saklanır).
+enum TransitionStyle: String, CaseIterable, Identifiable {
+    case autoMix, crossfade
+    var id: String { rawValue }
+
+    var title: String { self == .autoMix ? "AutoMix" : "Çapraz Geçiş" }
+
+    var detail: String {
+        self == .autoMix
+            ? "Parçalar, müziğin ton ve tempo analizine göre en uygun anda geçiş yapar."
+            : "Belli bir sürede bir parçadan diğerine basit parça geçişleri."
+    }
+}
+
+enum DolbyMode: String, CaseIterable, Identifiable {
+    case automatic, always, off
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .automatic: return "Otomatik"
+        case .always: return "Hep Açık"
+        case .off: return "Kapalı"
+        }
+    }
+}
+
+enum NormalizationMode: String, CaseIterable, Identifiable {
+    case off, track, album
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Kapalı"
+        case .track: return "Parçaya Göre"
+        case .album: return "Albüme Göre"
+        }
+    }
+}
+
+enum ReverbStyle: String, CaseIterable, Identifiable {
+    case off, smallRoom, mediumHall, largeHall, plate, cathedral
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Kapalı"
+        case .smallRoom: return "Küçük Oda"
+        case .mediumHall: return "Salon"
+        case .largeHall: return "Konser Salonu"
+        case .plate: return "Stüdyo (Plaka)"
+        case .cathedral: return "Katedral"
+        }
+    }
+}
+
+enum ArtworkAnimation: String, CaseIterable, Identifiable {
+    case off, pulse, shatter
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Kapalı"
+        case .pulse: return "Nabız"
+        case .shatter: return "Parçalanma"
+        }
+    }
+}
+
+enum ArtworkTransitionStyle: String, CaseIterable, Identifiable {
+    case standard, fade, slide, flip, zoom, blur
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: return "Varsayılan"
+        case .fade: return "Solma"
+        case .slide: return "Kaydırma"
+        case .flip: return "Çevirme"
+        case .zoom: return "Yakınlaşma"
+        case .blur: return "Bulanıklaşma"
+        }
+    }
+}
+
+enum VisualizerStyle: String, CaseIterable, Identifiable {
+    case off, spectrum, oscilloscope
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Kapalı"
+        case .spectrum: return "Spektrum"
+        case .oscilloscope: return "Osiloskop"
+        }
+    }
+}
+
+enum HeadphoneAction: String, CaseIterable, Identifiable {
+    case next, previous, forward15, back15, favorite, shuffle
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .next: return "Sonraki Şarkı"
+        case .previous: return "Önceki Şarkı"
+        case .forward15: return "15 sn İleri"
+        case .back15: return "15 sn Geri"
+        case .favorite: return "Favorilere Ekle / Çıkar"
+        case .shuffle: return "Karıştırmayı Aç / Kapat"
+        }
+    }
+}
+
+/// Kullanıcının tercihleri (UserDefaults'ta saklanır).
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
-    @Published var accent: AccentChoice {
-        didSet { UserDefaults.standard.set(accent.rawValue, forKey: "mg.accent") }
-    }
+    // Görünüm
+    @Published var accent: AccentChoice { didSet { save(accent, "accent") } }
+    @Published var appearance: AppearanceMode { didSet { save(appearance, "appearance") } }
+    @Published var playerBackground: PlayerBackgroundStyle { didSet { save(playerBackground, "playerBackground") } }
+    @Published var dynamicTheme: Bool { didSet { save(dynamicTheme, "dynamicTheme") } }
+    @Published var artworkAnimation: ArtworkAnimation { didSet { save(artworkAnimation, "artworkAnimation") } }
+    @Published var artworkTransition: ArtworkTransitionStyle { didSet { save(artworkTransition, "artworkTransition") } }
+    @Published var visualizer: VisualizerStyle { didSet { save(visualizer, "visualizer") } }
+    /// Çalan kapaktan türetilen renk; yalnızca dinamik tema açıkken kullanılır.
+    @Published var dynamicColor: Color?
 
-    @Published var appearance: AppearanceMode {
-        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "mg.appearance") }
-    }
+    // Ses
+    @Published var transitionsEnabled: Bool { didSet { save(transitionsEnabled, "transitions") } }
+    @Published var transitionStyle: TransitionStyle { didSet { save(transitionStyle, "transitionStyle") } }
+    @Published var crossfadeSeconds: Double { didSet { save(crossfadeSeconds, "crossfade") } }
+    @Published var dolby: DolbyMode { didSet { save(dolby, "dolby") } }
+    @Published var normalization: NormalizationMode { didSet { save(normalization, "normalization") } }
+    @Published var monoAudio: Bool { didSet { save(monoAudio, "mono") } }
+    /// -1 sol ... 1 sağ
+    @Published var balance: Double { didSet { save(balance, "balance") } }
+    @Published var reverb: ReverbStyle { didSet { save(reverb, "reverb") } }
+    @Published var reverbAmount: Double { didSet { save(reverbAmount, "reverbAmount") } }
 
-    @Published var playerBackground: PlayerBackgroundStyle {
-        didSet { UserDefaults.standard.set(playerBackground.rawValue, forKey: "mg.playerBackground") }
-    }
+    // Çalma
+    @Published var endlessPlay: Bool { didSet { save(endlessPlay, "endless") } }
+    @Published var smartShuffle: Bool { didSet { save(smartShuffle, "smartShuffle") } }
+    @Published var doubleTap: HeadphoneAction { didSet { save(doubleTap, "doubleTap") } }
+    @Published var tripleTap: HeadphoneAction { didSet { save(tripleTap, "tripleTap") } }
+    @Published var liveActivity: Bool { didSet { save(liveActivity, "liveActivity") } }
 
-    /// Şarkılar arası yumuşak geçiş süresi (sn). 0 = kapalı.
-    @Published var crossfadeSeconds: Double {
-        didSet { UserDefaults.standard.set(crossfadeSeconds, forKey: "mg.crossfade") }
-    }
+    // Sözler
+    @Published var autoLyrics: Bool { didSet { save(autoLyrics, "autoLyrics") } }
+    @Published var largeLyrics: Bool { didSet { save(largeLyrics, "largeLyrics") } }
+    @Published var pronunciation: Bool { didSet { save(pronunciation, "pronunciation") } }
 
-    /// Şarkıların ses seviyesini eşitle.
-    @Published var normalizeVolume: Bool {
-        didSet { UserDefaults.standard.set(normalizeVolume, forKey: "mg.normalize") }
-    }
-
-    /// Çalan şarkının sözleri yoksa internetten otomatik indir.
-    @Published var autoLyrics: Bool {
-        didSet { UserDefaults.standard.set(autoLyrics, forKey: "mg.autoLyrics") }
-    }
+    /// Dinamik tema açıksa kapak rengi, değilse seçilen vurgu rengi.
+    var tint: Color { dynamicTheme ? (dynamicColor ?? accent.color) : accent.color }
+    var secondaryTint: Color { dynamicTheme ? (dynamicColor.map { $0.opacity(0.6) } ?? accent.secondary) : accent.secondary }
 
     private init() {
-        let defaults = UserDefaults.standard
-        accent = AccentChoice(rawValue: defaults.string(forKey: "mg.accent") ?? "") ?? .violet
-        appearance = AppearanceMode(rawValue: defaults.string(forKey: "mg.appearance") ?? "") ?? .system
-        playerBackground = PlayerBackgroundStyle(rawValue: defaults.string(forKey: "mg.playerBackground") ?? "") ?? .artwork
-        crossfadeSeconds = (defaults.object(forKey: "mg.crossfade") as? Double) ?? 4
-        normalizeVolume = (defaults.object(forKey: "mg.normalize") as? Bool) ?? true
-        autoLyrics = (defaults.object(forKey: "mg.autoLyrics") as? Bool) ?? true
+        let d = UserDefaults.standard
+        func pick<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
+            T(rawValue: d.string(forKey: "mg." + key) ?? "") ?? fallback
+        }
+        func flag(_ key: String, _ fallback: Bool) -> Bool { d.object(forKey: "mg." + key) as? Bool ?? fallback }
+        func number(_ key: String, _ fallback: Double) -> Double { d.object(forKey: "mg." + key) as? Double ?? fallback }
+
+        accent = pick("accent", .violet)
+        appearance = pick("appearance", .system)
+        playerBackground = pick("playerBackground", .artwork)
+        dynamicTheme = flag("dynamicTheme", false)
+        artworkAnimation = pick("artworkAnimation", .off)
+        artworkTransition = pick("artworkTransition", .standard)
+        visualizer = pick("visualizer", .off)
+        // Önceki sürümde geçişi 0 yaparak kapatmış olanlar kapalı başlar.
+        let oldFade = number("crossfade", 6)
+        transitionsEnabled = flag("transitions", oldFade >= 1)
+        transitionStyle = pick("transitionStyle", .autoMix)
+        crossfadeSeconds = min(12, max(1, oldFade < 1 ? 6 : oldFade))
+        dolby = pick("dolby", .automatic)
+        normalization = pick("normalization", flag("normalize", true) ? .track : .off)
+        monoAudio = flag("mono", false)
+        balance = number("balance", 0)
+        reverb = pick("reverb", .off)
+        reverbAmount = number("reverbAmount", 20)
+        endlessPlay = flag("endless", true)
+        smartShuffle = flag("smartShuffle", true)
+        doubleTap = pick("doubleTap", .next)
+        tripleTap = pick("tripleTap", .previous)
+        liveActivity = flag("liveActivity", true)
+        autoLyrics = flag("autoLyrics", true)
+        largeLyrics = flag("largeLyrics", false)
+        pronunciation = flag("pronunciation", false)
     }
+
+    private func save<T: RawRepresentable>(_ value: T, _ key: String) where T.RawValue == String {
+        UserDefaults.standard.set(value.rawValue, forKey: "mg." + key)
+    }
+    private func save(_ value: Bool, _ key: String) { UserDefaults.standard.set(value, forKey: "mg." + key) }
+    private func save(_ value: Double, _ key: String) { UserDefaults.standard.set(value, forKey: "mg." + key) }
 }

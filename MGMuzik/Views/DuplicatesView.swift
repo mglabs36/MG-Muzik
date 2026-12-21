@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Aynı şarkının birden fazla kopyasını bulur; birini korur, diğerlerini siler.
 struct DuplicatesView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: AudioPlayerManager
 

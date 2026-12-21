@@ -11,6 +11,8 @@ struct LyricsView: View {
     @State private var showEditor = false
     @State private var isFetching = false
     @State private var fetchMessage: String?
+    @State private var readings: [Int: String] = [:]
+    @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         NavigationStack {
@@ -54,7 +56,7 @@ struct LyricsView: View {
                         Color.clear
                     }
                 } else {
-                    LyricsScroll(lyrics: lyrics, progress: player.progress) { time in
+                    LyricsScroll(lyrics: lyrics, readings: settings.pronunciation ? readings : [:], large: settings.largeLyrics, progress: player.progress) { time in
                         player.seek(to: time)
                     }
                 }
@@ -63,7 +65,16 @@ struct LyricsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Düzenle") { showEditor = true }
+                    Menu {
+                        Toggle("Büyük Metin", isOn: $settings.largeLyrics)
+                        Toggle("Telaffuz", isOn: $settings.pronunciation)
+                        Divider()
+                        Button { showEditor = true } label: { Label("Sözleri Düzenle", systemImage: "pencil") }
+                        Button { Task { await downloadLyrics() } } label: { Label("Çevrimiçi Yeniden Ara", systemImage: "arrow.down.circle") }
+                    } label: {
+                        Image(systemName: "textformat.size")
+                    }
+                    .accessibilityLabel("Söz seçenekleri")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Bitti") { dismiss() }
@@ -78,6 +89,12 @@ struct LyricsView: View {
                     lyrics = LyricsStore.load(for: track)
                     loaded = true
                 }
+            }
+            .task(id: lyrics.lines) {
+                let lines = lyrics.lines
+                readings = await Task.detached {
+                    Dictionary(uniqueKeysWithValues: lines.compactMap { line in Romanizer.romanize(line.text).map { (line.id, $0) } })
+                }.value
             }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
@@ -111,6 +128,8 @@ extension LyricsView {
 
 struct LyricsScroll: View {
     let lyrics: Lyrics
+    var readings: [Int: String] = [:]
+    var large = false
     @ObservedObject var progress: PlaybackProgress
     let onSeek: (Double) -> Void
 
@@ -133,12 +152,20 @@ struct LyricsScroll: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: lyrics.isSynced ? 20 : 8) {
                     ForEach(lyrics.lines) { line in
-                        Text(line.text.isEmpty ? " " : line.text)
-                            .font(lyrics.isSynced ? .title2.bold() : .body)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(line.text.isEmpty ? " " : line.text)
+                                .font(large ? .largeTitle.bold() : (lyrics.isSynced ? .title2.bold() : .body))
+                            if let reading = readings[line.id] {
+                                Text(reading)
+                                    .font(large ? .title3 : .subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                             .foregroundStyle(Color.primary)
                             .opacity(!lyrics.isSynced || line.id == current ? 1.0 : 0.35)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .id(line.id)
+                            .contentShape(Rectangle())
                             .onTapGesture {
                                 if let t = line.time { onSeek(t) }
                             }
@@ -147,7 +174,7 @@ struct LyricsScroll: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 40)
             }
-            .onChange(of: current) { index in
+            .onChange(of: current) { _, index in
                 if let index = index {
                     withAnimation(.easeInOut(duration: 0.4)) {
                         proxy.scrollTo(index, anchor: .center)

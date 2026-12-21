@@ -3,6 +3,7 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
@@ -34,8 +35,11 @@ jobs:
             echo "Zip dosyası yok, repodaki dosyalar kullanılacak."
           fi
 
-      - name: Uygulama ikonunu üret
-        run: python3 scripts/make_icon.py
+      # Her gönderimde sürüm kendiliğinden yükselir: 2.0.<derleme sırası>
+      - name: Sürümü belirle
+        run: |
+          BASE=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9]*\.[0-9]*\).*/\1/p' project.yml)
+          echo "SURUM=$BASE.${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - name: XcodeGen kur
         run: brew install xcodegen
@@ -53,6 +57,8 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -archivePath build/MGMuzik.xcarchive \
+            MARKETING_VERSION="$SURUM" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
@@ -61,6 +67,13 @@ jobs:
         run: |
           mkdir -p build/Payload
           cp -R build/MGMuzik.xcarchive/Products/Applications/MGMuzik.app build/Payload/
+          # Widget'ın uygulamayla veri paylaşabilmesi için yetkiler geçici imzayla eklenir;
+          # SideStore yüklerken bunları okuyup kendi imzasıyla değiştirir.
+          APP=build/Payload/MGMuzik.app
+          codesign -f -s - --entitlements Config/MGWidgets.entitlements "$APP/PlugIns/MGWidgets.appex"
+          codesign -f -s - --entitlements Config/MGMuzik.entitlements "$APP"
+          codesign --verify --deep "$APP"
+          plutil -p "$APP/Info.plist" | grep -E "ShortVersion|BundleVersion"
           cd build
           zip -qry MG-Muzik.ipa Payload
           ls -lh MG-Muzik.ipa
@@ -75,7 +88,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: MG Müzik - Son Sürüm
+          name: MG Müzik ${{ env.SURUM }}
           body: "SideStore ile yüklemek için MG-Muzik.ipa dosyasını indir."
           files: build/MG-Muzik.ipa
           make_latest: true

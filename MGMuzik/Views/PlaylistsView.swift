@@ -120,6 +120,7 @@ struct PlaylistRow: View {
 // MARK: - Liste detayı
 
 struct PlaylistDetailView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
 
     let playlistID: UUID
@@ -185,6 +186,7 @@ struct PlaylistDetailView: View {
 // MARK: - Bir şarkıyı listeye ekleme
 
 struct AddToPlaylistSheet: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
@@ -248,6 +250,7 @@ struct AddToPlaylistSheet: View {
 // MARK: - Listeye toplu şarkı ekleme
 
 struct SongPickerSheet: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 

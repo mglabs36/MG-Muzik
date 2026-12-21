@@ -4,6 +4,8 @@ struct QueueView: View {
     @EnvironmentObject private var player: AudioPlayerManager
     @Environment(\.dismiss) private var dismiss
 
+    @EnvironmentObject private var settings: AppSettings
+
     var body: some View {
         NavigationStack {
             List {
@@ -27,14 +29,8 @@ struct QueueView: View {
                     }
                 }
 
-                if player.isShuffled {
-                    Section {
-                        Text("Karışık çalma açık: sıradaki şarkı rastgele seçilir.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } else if !player.upcoming.isEmpty {
-                    Section("Listenin Devamı") {
+                if !player.upcoming.isEmpty {
+                    Section(player.isShuffled ? "Karışık Devam" : "Listenin Devamı") {
                         ForEach(player.upcoming) { track in
                             Button {
                                 player.jump(to: track)
@@ -44,6 +40,12 @@ struct QueueView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                }
+
+                Section {
+                    Toggle("Sonsuz Otomatik Çalma", isOn: $settings.endlessPlay)
+                } footer: {
+                    Text("Liste bitince kitaplığından, dinleme alışkanlığına uyan şarkılarla devam eder.")
                 }
             }
             .navigationTitle("Sıradaki")

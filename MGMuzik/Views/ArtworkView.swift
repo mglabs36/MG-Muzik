@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Kare albüm kapağı. Kapak yoksa gradyanlı nota simgesi gösterir.
 struct ArtworkView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     let track: Track?
     var cornerRadius: CGFloat = 8
     var systemImage: String = "music.note"

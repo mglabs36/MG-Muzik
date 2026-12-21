@@ -68,6 +68,11 @@ enum LyricsStore {
         }
     }
 
+    /// Zaman etiketlerini atıp düz metin bırakır.
+    static func stripTimes(_ raw: String) -> String {
+        parse(raw).lines.map(\.text).joined(separator: "\n")
+    }
+
     // MARK: - Ayrıştırma
 
     static func parse(_ raw: String) -> Lyrics {
@@ -121,5 +126,34 @@ enum LyricsStore {
         let secondsText = String(parts[1]).replacingOccurrences(of: ",", with: ".")
         guard let seconds = Double(secondsText) else { return nil }
         return minutes * 60 + seconds
+    }
+}
+
+/// Latin harfli olmayan sözlerin okunuşunu cihazda üretir (Japonca, Korece, Arapça, Rusça, Yunanca...).
+enum Romanizer {
+    static func needsRomanization(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.properties.isAlphabetic && $0.value > 0x24F && !(0x1E00...0x1EFF).contains($0.value) }
+    }
+
+    static func romanize(_ text: String) -> String? {
+        guard needsRomanization(text) else { return nil }
+        let isJapanese = text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }
+        if isJapanese, let reading = japanese(text) { return reading }
+        let latin = text.applyingTransform(.toLatin, reverse: false)
+        return latin?.applyingTransform(.stripCombiningMarks, reverse: false)?.lowercased()
+    }
+
+    /// Kanji okunuşu bağlama göre değiştiği için kelime kelime çözülür.
+    private static func japanese(_ text: String) -> String? {
+        let ns = text as NSString
+        guard let tokenizer = CFStringTokenizerCreate(nil, ns, CFRange(location: 0, length: ns.length),
+                                                      kCFStringTokenizerUnitWordBoundary, Locale(identifier: "ja") as CFLocale) else { return nil }
+        var words: [String] = []
+        while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+            if let latin = CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription) as? String {
+                words.append(latin)
+            }
+        }
+        return words.isEmpty ? nil : words.joined(separator: " ")
     }
 }

@@ -1,8 +1,11 @@
 import SwiftUI
+import AppIntents
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var analysis: AnalysisStore
+    @EnvironmentObject private var bulkLyrics: BulkLyricsDownloader
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
@@ -11,47 +14,28 @@ struct SettingsView: View {
     @State private var scanning = false
     @State private var backupURL: URL?
     @State private var showRestorePicker = false
-    @StateObject private var bulkLyrics = BulkLyricsDownloader()
-
-    private var version: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "\(short) (\(build))"
-    }
 
     var body: some View {
         NavigationStack {
             Form {
                 appearanceSection
                 soundSection
+                playbackSection
                 lyricsSection
                 librarySection
                 addMusicSection
+                systemSection
                 backupSection
-
-                Section("Hakkında") {
-                    stat("Sürüm", version)
-                    stat("Uygulama", "MG Müzik")
+                Section {
+                    NavigationLink { AboutView() } label: { Label("Hakkında", systemImage: "info.circle") }
                 }
             }
             .navigationTitle("Ayarlar")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Bitti") { dismiss() }
-                }
-            }
-            .task {
-                storageBytes = library.storageUsed()
-            }
-            .fileImporter(
-                isPresented: $showRestorePicker,
-                allowedContentTypes: [.json],
-                allowsMultipleSelection: false
-            ) { result in
-                if case .success(let urls) = result, let url = urls.first {
-                    library.restoreBackup(from: url)
-                }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Bitti") { dismiss() } } }
+            .task { storageBytes = library.storageUsed() }
+            .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+                if case .success(let urls) = result, let url = urls.first { library.restoreBackup(from: url) }
             }
         }
     }
@@ -59,7 +43,8 @@ struct SettingsView: View {
     // MARK: Bölümler
 
     private var appearanceSection: some View {
-        Section("Görünüm") {
+        Section {
+            Picker("Tema", selection: $settings.appearance) { ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) } }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Vurgu Rengi")
                 HStack(spacing: 12) {
@@ -71,94 +56,105 @@ struct SettingsView: View {
                             Circle()
                                 .fill(choice.color)
                                 .frame(width: 32, height: 32)
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color.primary, lineWidth: settings.accent == choice ? 3 : 0)
-                                        .padding(-4)
-                                )
+                                .overlay(Circle().stroke(Color.primary, lineWidth: settings.accent == choice ? 3 : 0).padding(-4))
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel(choice.title)
+                        .accessibilityAddTraits(settings.accent == choice ? .isSelected : [])
                     }
                 }
                 .padding(.vertical, 4)
             }
-
-            Picker("Tema", selection: $settings.appearance) {
-                ForEach(AppearanceMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-
-            Picker("Oynatıcı Arka Planı", selection: $settings.playerBackground) {
-                ForEach(PlayerBackgroundStyle.allCases) { style in
-                    Text(style.title).tag(style)
-                }
-            }
+            Toggle("Dinamik Renk Teması", isOn: $settings.dynamicTheme)
+            Picker("Oynatıcı Arka Planı", selection: $settings.playerBackground) { ForEach(PlayerBackgroundStyle.allCases) { Text($0.title).tag($0) } }
+            Picker("Animasyonlu Kapak", selection: $settings.artworkAnimation) { ForEach(ArtworkAnimation.allCases) { Text($0.title).tag($0) } }
+            Picker("Kapak Geçiş Efekti", selection: $settings.artworkTransition) { ForEach(ArtworkTransitionStyle.allCases) { Text($0.title).tag($0) } }
+            Picker("Ses Görselleştirme", selection: $settings.visualizer) { ForEach(VisualizerStyle.allCases) { Text($0.title).tag($0) } }
+        } header: { Text("Görünüm") } footer: {
+            Text("Dinamik tema açıkken düğme ve vurgu renkleri çalan albüm kapağından alınır.")
         }
     }
 
     private var soundSection: some View {
-        Section("Ses") {
+        Section {
+            NavigationLink { TransitionsView() } label: {
+                LabeledContent("Parça Geçişleri", value: settings.transitionsEnabled ? settings.transitionStyle.title : "Kapalı")
+            }
+            NavigationLink { DolbyView() } label: { LabeledContent("Dolby Atmos", value: settings.dolby.title) }
             NavigationLink {
-                EqualizerContent()
-                    .navigationTitle("Ekolayzer")
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                Label("Ekolayzer", systemImage: "slider.vertical.3")
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Şarkılar Arası Yumuşak Geçiş")
-                    Spacer()
-                    Text(settings.crossfadeSeconds < 1 ? "Kapalı" : "\(Int(settings.crossfadeSeconds)) sn")
-                        .foregroundStyle(.secondary)
+                EqualizerContent().navigationTitle("Ekolayzer").navigationBarTitleDisplayMode(.inline)
+            } label: { Text("Ekolayzer") }
+            Picker("Yankı", selection: $settings.reverb) { ForEach(ReverbStyle.allCases) { Text($0.title).tag($0) } }
+            if settings.reverb != .off {
+                LabeledContent("Yankı Miktarı") {
+                    Slider(value: $settings.reverbAmount, in: 5...60, step: 1).accessibilityLabel("Yankı miktarı")
                 }
-                Slider(value: $settings.crossfadeSeconds, in: 0...12, step: 1)
             }
+            Picker("Ses Seviyesi Dengeleme", selection: $settings.normalization) { ForEach(NormalizationMode.allCases) { Text($0.title).tag($0) } }
+            Toggle("Mono Ses", isOn: $settings.monoAudio)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Sol / Sağ Denge")
+                    Spacer()
+                    Button("Ortala") { settings.balance = 0 }.buttonStyle(.borderless).disabled(settings.balance == 0)
+                }
+                HStack {
+                    Text("Sol").font(.caption).foregroundStyle(.secondary)
+                    Slider(value: $settings.balance, in: -1...1, step: 0.05).accessibilityLabel("Sol sağ denge")
+                    Text("Sağ").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: { Text("Ses") } footer: {
+            let pending = analysis.pendingCount(library.tracks)
+            Text(pending > 0
+                 ? "Şarkılar geçiş ve ses dengeleme için arka planda analiz ediliyor (\(pending) kaldı)."
+                 : "Ses dengeleme, farklı albümlerdeki şarkıları aynı yükseklikte çalar. “Albüme Göre” seçeneği albüm içindeki farkları korur.")
+        }
+    }
 
-            Toggle("Ses Seviyesini Eşitle", isOn: $settings.normalizeVolume)
-            if settings.normalizeVolume {
-                let pending = library.pendingLoudnessCount
-                Text(pending > 0
-                     ? "Şarkıların ses seviyesi arka planda ölçülüyor (\(pending) kaldı). Çok yüksek kayıtlar kısılır, böylece şarkılar arasında ani ses farkı olmaz."
-                     : "Tüm şarkıların ses seviyesi ölçüldü. Çok yüksek kayıtlar kısılarak eşitlenir.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+    private var playbackSection: some View {
+        Section {
+            Toggle("Sonsuz Otomatik Çalma", isOn: $settings.endlessPlay)
+            Toggle("Geçmişe Duyarlı Karıştırma", isOn: $settings.smartShuffle)
+            Picker("Kulaklıkta Çift Dokunma", selection: $settings.doubleTap) { ForEach(HeadphoneAction.allCases) { Text($0.title).tag($0) } }
+            Picker("Kulaklıkta Üç Dokunma", selection: $settings.tripleTap) { ForEach(HeadphoneAction.allCases) { Text($0.title).tag($0) } }
+        } header: { Text("Çalma") } footer: {
+            Text("Dokunma ayarları AirPods, Bluetooth ve kablolu kulaklıkta geçerlidir. Tek dokunma oynatır/duraklatır. Uzun basmayı iOS yönetir: Ayarlar > AirPods bölümünden değiştirilir.")
         }
     }
 
     private var lyricsSection: some View {
         Section {
+            Toggle("Büyük Metin", isOn: $settings.largeLyrics)
+            Toggle("Telaffuz", isOn: $settings.pronunciation)
             Toggle("Sözleri Otomatik İndir", isOn: $settings.autoLyrics)
-
             if bulkLyrics.isRunning {
                 VStack(alignment: .leading, spacing: 8) {
                     ProgressView(value: Double(bulkLyrics.done), total: Double(max(1, bulkLyrics.total)))
                     Text("\(bulkLyrics.done) / \(bulkLyrics.total) tarandı, \(bulkLyrics.found) şarkının sözü bulundu")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Button("Durdur", role: .destructive) { bulkLyrics.cancel() }
-                        .buttonStyle(.borderless)
+                    Button("Durdur", role: .destructive) { bulkLyrics.cancel() }.buttonStyle(.borderless)
                 }
             } else {
-                Button {
-                    bulkLyrics.start(tracks: library.tracks)
-                } label: {
-                    Label("Tüm Şarkıların Sözlerini İndir", systemImage: "arrow.down.circle")
-                }
+                Button { bulkLyrics.start(tracks: library.tracks) } label: { Label("Tüm Şarkıların Sözlerini İndir", systemImage: "arrow.down.circle") }
                 if bulkLyrics.total > 0 {
-                    Text("Son işlem: \(bulkLyrics.total) şarkı tarandı, \(bulkLyrics.found) şarkının sözü bulundu.")
+                    Text("Son işlem: \(bulkLyrics.done) şarkı tarandı, \(bulkLyrics.found) şarkının sözü bulundu.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-        } header: {
-            Text("Şarkı Sözleri")
-        } footer: {
-            Text("Sözler LRCLIB servisinden indirilir (internet gerekir). Zaman etiketli söz bulunursa şarkıyla birlikte akar. Elle eklediğin sözlerin üzerine yazılmaz.")
+        } header: { Text("Şarkı Sözleri") } footer: {
+            Text("Telaffuz, Latin harfli olmayan sözlerin (Japonca, Korece, Arapça, Rusça…) okunuşunu altına yazar. Sözler sırayla LRCLIB, LRCMux ve lyrics.ovh servislerinde aranır; şarkı ve sanatçı adı bu servislere gönderilir. Elle eklediğin sözlerin üzerine yazılmaz.")
+        }
+    }
+
+    private var systemSection: some View {
+        Section {
+            Toggle("Canlı Etkinlik ve Dynamic Island", isOn: $settings.liveActivity)
+            ShortcutsLink().frame(maxWidth: .infinity)
+        } header: { Text("Siri, Kısayollar ve Widget") } footer: {
+            Text("Siri'ye örneğin “MG Müzik ile bu şarkıyı beğen” veya “MG Müzik ile Yol Müzikleri listesini çal” diyebilirsin. Widget eklemek için ana ekranda boş bir yere basılı tut.")
         }
     }
 
@@ -173,6 +169,11 @@ struct SettingsView: View {
                 DuplicatesView()
             } label: {
                 Label("Çift Kopyaları Temizle", systemImage: "square.on.square")
+            }
+            NavigationLink {
+                TagFixView()
+            } label: {
+                Label("Etiketleri Otomatik Düzelt", systemImage: "wand.and.stars")
             }
             stat("Şarkı", "\(library.tracks.count)")
             stat("Albüm", "\(library.albums.count)")
@@ -245,12 +246,124 @@ struct SettingsView: View {
         }
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
+    private func stat(_ title: String, _ value: String) -> some View { LabeledContent(title, value: value) }
+}
+
+// MARK: - Parça geçişleri
+
+struct TransitionsView: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Parça Geçişleri", isOn: $settings.transitionsEnabled)
+            } footer: {
+                Text("Parçaların başlangıcı ve bitişi kusursuz bir şekilde birbirine karışır. Albümler ve bazı müzik türleri geçiş olmadan, boşluksuz çalmaya devam eder.")
+            }
+            if settings.transitionsEnabled {
+                Section("Geçiş Stili") {
+                    ForEach(TransitionStyle.allCases) { style in
+                        Button {
+                            Haptics.tap()
+                            settings.transitionStyle = style
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: style == .autoMix ? "circlebadge.2.fill" : "point.topleft.down.to.point.bottomright.curvepath.fill")
+                                    .foregroundStyle(.white)
+                                    .frame(width: 34, height: 34)
+                                    .background(Color.gray, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(style.title).foregroundStyle(Color.primary)
+                                    Text(style.detail).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if settings.transitionStyle == style {
+                                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(settings.transitionStyle == style ? .isSelected : [])
+                    }
+                }
+                if settings.transitionStyle == .crossfade {
+                    Section {
+                        LabeledContent("Süre", value: "\(Int(settings.crossfadeSeconds)) sn")
+                        Slider(value: $settings.crossfadeSeconds, in: 1...12, step: 1).accessibilityLabel("Geçiş süresi")
+                    }
+                }
+            }
         }
+        .navigationTitle("Parça Geçişleri")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Dolby Atmos
+
+struct DolbyView: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Dolby Atmos", selection: $settings.dolby) { ForEach(DolbyMode.allCases) { Text($0.title).tag($0) } }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+            } footer: {
+                Text("""
+                Desteklenen parçaları Dolby Atmos ve diğer Dolby Audio biçimlerinde çalar.
+
+                Otomatik seçeneği, AirPods gibi uzamsal ses destekleyen çıkışlarda çok kanallı parçaları uzamsal çalar. Hep Açık, stereo Dolby parçalarını da uzamsallaştırır.
+
+                Yalnızca Dolby olarak kaydedilmiş dosyalar (E-AC-3, .m4a/.mp4/.ec3) Atmos çalar; normal bir MP3 Atmos'a dönüşmez. Dolby parçalarda ekolayzer, yankı, mono ve görselleştirme uygulanmaz.
+                """)
+            }
+        }
+        .navigationTitle("Dolby Atmos")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Hakkında
+
+struct AboutView: View {
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 10) {
+                    Image("Logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 112, height: 112)
+                        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                        .accessibilityHidden(true)
+                    Text("MG Müzik").font(.title2.bold())
+                    Text("Sürüm \(version)").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+            Section("Uygulama") {
+                Text("MG Müzik, kendi müzik arşivini iPhone'unda dinlemen için yapıldı. Şarkıların cihazında kalır; hesap, reklam ve abonelik yoktur. Akıllı geçişler, boşluksuz çalma, ekolayzer, şarkı sözleri ve dinleme alışkanlığına göre hazırlanan mix'ler tek uygulamada.")
+            }
+            Section("Geliştirici") {
+                Text("MGLabs by Mahsun").font(.headline)
+            }
+            Section("Kullanılan Açık Kaynaklar") {
+                Text("Şarkı sözleri: LRCLIB, LRCMux, lyrics.ovh\nŞarkı bilgileri: MusicBrainz, Cover Art Archive, iTunes Arama")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Hakkında")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -2,17 +2,36 @@ import SwiftUI
 
 @main
 struct MGMuzikApp: App {
-    @StateObject private var library = LibraryStore()
-    @StateObject private var player = AudioPlayerManager()
-    @StateObject private var ui = UIState()
+    private let app = AppModel.shared
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(library)
-                .environmentObject(player)
-                .environmentObject(ui)
+                .environmentObject(app.library)
+                .environmentObject(app.player)
+                .environmentObject(app.analysis)
+                .environmentObject(app.history)
+                .environmentObject(app.search)
+                .environmentObject(app.bulkLyrics)
+                .environmentObject(app.tagFixer)
+                .environmentObject(app.ui)
                 .environmentObject(AppSettings.shared)
+                .onContinueUserActivity(SystemIntegration.handoffType) { app.system.continueListening($0) }
+        }
+    }
+}
+
+extension AppearanceMode {
+    /// Tema tüm pencerelere (açık sayfalar dahil) anında uygulanır.
+    @MainActor
+    func apply() {
+        let style: UIUserInterfaceStyle = self == .system ? .unspecified : (self == .dark ? .dark : .light)
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows where window.overrideUserInterfaceStyle != style {
+                UIView.transition(with: window, duration: 0.25, options: .transitionCrossDissolve) {
+                    window.overrideUserInterfaceStyle = style
+                }
+            }
         }
     }
 }

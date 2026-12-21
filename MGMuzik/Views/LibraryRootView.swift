@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LibraryRootView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var ui: UIState
 
@@ -22,6 +23,13 @@ struct LibraryRootView: View {
                         ArtistsView()
                     } label: {
                         row("Sanatçılar", icon: "music.mic", count: library.artists.count)
+                    }
+                    if !library.genres.isEmpty {
+                        NavigationLink {
+                            GenresView()
+                        } label: {
+                            row("Türler", icon: "guitars.fill", count: library.genres.count)
+                        }
                     }
                     NavigationLink {
                         SongsView(scope: .favorites)
@@ -80,5 +88,25 @@ struct LibraryRootView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+struct GenresView: View {
+    @EnvironmentObject private var library: LibraryStore
+
+    var body: some View {
+        List(library.genres, id: \.self) { genre in
+            let tracks = library.tracks(genre: genre)
+            NavigationLink { TrackGroupView(title: genre, icon: "guitars.fill", tracks: tracks) } label: {
+                HStack {
+                    Text(genre)
+                    Spacer()
+                    Text("\(tracks.count)").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Türler")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

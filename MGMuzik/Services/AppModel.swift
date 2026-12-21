@@ -1,0 +1,115 @@
+import SwiftUI
+import Combine
+
+/// Uygulamanın tek örneği. Siri ve widget komutları ekran açılmadan da buraya ulaşır.
+@MainActor
+final class AppModel {
+    static let shared = AppModel()
+
+    let library = LibraryStore()
+    let player = AudioPlayerManager()
+    let analysis = AnalysisStore()
+    let history = HistoryStore()
+    let search = SearchIndex()
+    let bulkLyrics = BulkLyricsDownloader()
+    let tagFixer = TagFixer()
+    let ui = UIState()
+    private(set) lazy var system = SystemIntegration(app: self)
+
+    private var settings: AppSettings { .shared }
+    private var cancellables = Set<AnyCancellable>()
+    private var started = false
+
+    private init() {
+        let library = library, player = player, analysis = analysis, history = history
+        player.resolve = { library.track($0) }
+        player.analysis = { analysis.results[$0] }
+        player.albumLoudness = { track in
+            track.hasKnownAlbum ? analysis.albumLoudness(library.tracks.filter { $0.album == track.album }) : nil
+        }
+        func recommender() -> Recommender {
+            Recommender(tracks: library.tracks, history: history.entries, analysis: analysis.results)
+        }
+        player.shuffler = { list, current in
+            AppSettings.shared.smartShuffle ? recommender().shuffled(list, after: current) : list.shuffled()
+        }
+        player.endlessProvider = { recommender().continuation(after: $0, excluding: $1) }
+        player.toggleFavorite = { id in if let track = library.track(id) { library.toggleFavorite(track) } }
+
+        PlaybackBridge.handler = { [weak self] command in await self?.run(command) }
+        _ = system
+
+        library.trackChanged.sink { player.refresh($0) }.store(in: &cancellables)
+        analysis.updated.sink { id in if player.currentTrack?.id == id { player.applyGain() } }.store(in: &cancellables)
+        player.playEnded.sink { history.record($0) }.store(in: &cancellables)
+        player.listeningRecorded.sink { library.addListening($0.0, seconds: $0.1) }.store(in: &cancellables)
+        player.trackStarted.sink { [weak self] id in self?.started(id) }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: .mgLyricsUpdated)
+            .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in Task { await self?.reloadLyricsIndex() } }.store(in: &cancellables)
+        library.$tracks.map(\.count).removeDuplicates().dropFirst()
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { await self?.reloadLyricsIndex() }
+                self?.analyze()
+            }.store(in: &cancellables)
+        player.restore()
+    }
+
+    private func started(_ id: UUID) {
+        library.recordPlay(id)
+        analysis.prioritize([id] + (player.userQueue.first.map { [$0.id] } ?? []) + player.upcoming.prefix(2).map(\.id))
+        analyze()
+        if settings.autoLyrics, let track = library.track(id) {
+            Task { await LyricsService.autoFetchIfNeeded(track) }
+        }
+    }
+
+    private func run(_ command: PlaybackCommand) async {
+        switch command {
+        case .toggle:
+            if player.currentTrack == nil, !library.tracks.isEmpty {
+                player.playAll(library.tracks.filter { !$0.isLongForm }, shuffled: true)
+            } else {
+                player.togglePlayPause()
+            }
+        case .next: player.next()
+        case .previous: player.previous()
+        case .favorite: player.perform(.favorite)
+        }
+        // Sesin gerçekten başlaması için sürecin biraz ayakta kalması gerekir.
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        system.refresh()
+    }
+
+    /// Uygulama ekranı ilk açıldığında.
+    func launch() async {
+        guard !started else { return }
+        started = true
+        await library.scanMusicFolder()
+        await reloadLyricsIndex()
+        analyze()
+    }
+
+    func becameActive() {
+        guard started else { return }
+        Task { await library.scanMusicFolder() }
+    }
+
+    func leftForeground() {
+        player.persistState()
+        library.flush()
+        analysis.save()
+    }
+
+    func analyze() {
+        let library = library
+        Task(priority: .utility) { await analysis.run { library.tracks } }
+    }
+
+    private func reloadLyricsIndex() async { await search.loadLyrics(library.tracks) }
+
+    func mixes() -> [Mix] {
+        Recommender(tracks: library.tracks, history: history.entries, analysis: analysis.results).mixes()
+    }
+}

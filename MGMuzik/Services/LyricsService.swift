@@ -11,141 +11,165 @@ enum LyricsOutcome {
     case failed
 }
 
-/// Şarkı sözlerini LRCLIB (ücretsiz, anahtarsız açık servis) üzerinden indirir.
+/// Şarkı sözlerini ücretsiz ve anahtarsız açık servislerden indirir.
+/// Sıra: LRCLIB → LRCMux → lyrics.ovh
 enum LyricsService {
-    private struct Item: Decodable {
+    struct Item: Decodable {
+        let trackName: String?
+        let artistName: String?
         let duration: Double?
         let instrumental: Bool?
         let plainLyrics: String?
         let syncedLyrics: String?
 
-        var best: (text: String, synced: Bool)? {
-            if instrumental == true { return nil }
-            if let s = syncedLyrics, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (s, true) }
-            if let p = plainLyrics, !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return (p, false) }
-            return nil
-        }
+        var synced: String? { syncedLyrics.flatMap { $0.isBlank ? nil : $0 } }
+        var plain: String? { plainLyrics.flatMap { $0.isBlank ? nil : $0 } }
     }
 
-    private static let base = "https://lrclib.net/api"
-    private static let unknownArtist = "Bilinmeyen Sanatçı"
-    private static let unknownAlbum = "Bilinmeyen Albüm"
-    private static let triedKey = "mg.lyrics.tried"
+    private struct Found {
+        var text: String
+        var synced: Bool
+    }
+
+    private enum Problem: Error { case unavailable }
+
+    private static let sources = ["https://lrclib.net/api", "https://api.lrcmux.dev/compat/lrclib/api"]
+    private static let triedKey = "mg.lyrics.tried.v2"
+    private static let retryAfter: Double = 14 * 86400
 
     // MARK: - Dışarı açılan işlemler
 
     /// Sözleri indirip kaydeder. Başarılıysa ilgili ekranlara haber verir.
     static func fetchAndStore(_ track: Track) async -> LyricsOutcome {
-        let result = await fetch(track)
-        switch result {
-        case .success(let value?):
-            LyricsStore.store(value.text, trackID: track.id)
-            await MainActor.run {
-                NotificationCenter.default.post(name: .mgLyricsUpdated, object: track.id)
-            }
-            return .found(synced: value.synced)
-        case .success(nil):
-            return .notFound
-        case .failure:
-            return .failed
+        let (found, problem) = await fetch(track)
+        guard let found else { return problem ? .failed : .notFound }
+        LyricsStore.store(found.text, trackID: track.id)
+        await MainActor.run {
+            NotificationCenter.default.post(name: .mgLyricsUpdated, object: track.id)
         }
+        return .found(synced: found.synced)
     }
 
-    /// Otomatik modda: sözü olmayan ve daha önce denenmemiş şarkı için indirir.
+    /// Otomatik modda: sözü olmayan ve yakın zamanda denenmemiş şarkı için indirir.
     static func autoFetchIfNeeded(_ track: Track) async {
-        guard LyricsStore.raw(for: track).isEmpty, !wasTried(track.id) else { return }
-        let outcome = await fetchAndStore(track)
-        if case .notFound = outcome { markTried(track.id) }
+        guard !track.isLongForm, LyricsStore.raw(for: track).isEmpty, !wasTried(track.id) else { return }
+        // Bağlantı veya servis hatasında işaretlenmez, sonraki çalışta yeniden denenir.
+        if case .notFound = await fetchAndStore(track) { markTried(track.id) }
     }
 
-    static func hasLyrics(_ track: Track) -> Bool {
-        !LyricsStore.raw(for: track).isEmpty
+    static func hasLyrics(_ track: Track) -> Bool { !LyricsStore.raw(for: track).isEmpty }
+
+    /// Şarkı bilgisi düzeltilince otomatik arama yeniden denenebilsin.
+    static func forgetAttempt(_ id: UUID) {
+        var tried = attempts()
+        tried[id.uuidString] = nil
+        UserDefaults.standard.set(tried, forKey: triedKey)
     }
 
     // MARK: - İç işleyiş
 
+    private static func attempts() -> [String: Double] {
+        UserDefaults.standard.dictionary(forKey: triedKey) as? [String: Double] ?? [:]
+    }
+
     private static func wasTried(_ id: UUID) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: triedKey) ?? []).contains(id.uuidString)
+        guard let time = attempts()[id.uuidString] else { return false }
+        return Date().timeIntervalSince1970 - time < retryAfter
     }
 
     private static func markTried(_ id: UUID) {
-        var list = UserDefaults.standard.stringArray(forKey: triedKey) ?? []
-        list.append(id.uuidString)
-        UserDefaults.standard.set(Array(list.suffix(5000)), forKey: triedKey)
+        var tried = attempts()
+        tried[id.uuidString] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(tried, forKey: triedKey)
     }
 
-    private static func makeRequest(_ path: String, _ query: [URLQueryItem]) -> URLRequest? {
-        var components = URLComponents(string: base + path)
-        components?.queryItems = query
+    private static func get(_ base: String, _ query: [String: String]) async throws -> Data? {
+        var components = URLComponents(string: base)
+        if !query.isEmpty { components?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         guard let url = components?.url else { return nil }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
-        request.setValue("MGMuzik/1.0 (https://github.com/mglabs36/MG-Muzik)", forHTTPHeaderField: "User-Agent")
-        return request
-    }
-
-    /// .success(nil) = bulunamadı, .failure = ağ hatası.
-    private static func fetch(_ track: Track) async -> Result<(text: String, synced: Bool)?, Error> {
-        let hasArtist = track.artist != unknownArtist
-        let hasAlbum = track.album != unknownAlbum
-        let seconds = Int(track.duration.rounded())
-
-        do {
-            // 1) Tam eşleşme: başlık + sanatçı + albüm + süre
-            if hasArtist, hasAlbum, seconds > 0,
-               let request = makeRequest("/get", [
-                URLQueryItem(name: "track_name", value: track.title),
-                URLQueryItem(name: "artist_name", value: track.artist),
-                URLQueryItem(name: "album_name", value: track.album),
-                URLQueryItem(name: "duration", value: String(seconds))
-               ]) {
-                let (data, response) = try await URLSession.shared.data(for: request)
-                if let http = response as? HTTPURLResponse, http.statusCode == 200,
-                   let item = try? JSONDecoder().decode(Item.self, from: data),
-                   let best = item.best {
-                    return .success(best)
-                }
-            }
-
-            // 2) Arama
-            var queries: [[URLQueryItem]] = []
-            var first = [URLQueryItem(name: "track_name", value: track.title)]
-            if hasArtist { first.append(URLQueryItem(name: "artist_name", value: track.artist)) }
-            queries.append(first)
-            if hasArtist {
-                queries.append([URLQueryItem(name: "q", value: "\(track.artist) \(track.title)")])
-            }
-
-            for query in queries {
-                guard let request = makeRequest("/search", query) else { continue }
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                      let items = try? JSONDecoder().decode([Item].self, from: data) else { continue }
-                if let pick = choose(items, duration: track.duration) { return .success(pick) }
-            }
-            return .success(nil)
-        } catch {
-            return .failure(error)
-        }
-    }
-
-    /// Süresi en yakın olanı seçer (en fazla 5 sn fark); eşitlikte zaman etiketlisini tercih eder.
-    private static func choose(_ items: [Item], duration: Double) -> (text: String, synced: Bool)? {
-        var best: (text: String, synced: Bool, diff: Double)?
-        for item in items {
-            guard let lyrics = item.best else { continue }
-            let diff = duration > 0 ? abs((item.duration ?? duration) - duration) : 0
-            if duration > 0, diff > 5 { continue }
-            if let current = best {
-                let better = diff < current.diff - 0.5 || (abs(diff - current.diff) <= 0.5 && lyrics.synced && !current.synced)
-                if better { best = (lyrics.text, lyrics.synced, diff) }
-            } else {
-                best = (lyrics.text, lyrics.synced, diff)
-            }
-        }
-        if let best = best { return (best.text, best.synced) }
+        request.timeoutInterval = 12
+        request.setValue("MGMuzik/2.0 (https://github.com/mglabs36/MG-Muzik)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 200 { return data }
+        if status == 429 || status >= 500 { throw Problem.unavailable }
         return nil
     }
+
+    private static func fetch(_ track: Track) async -> (Found?, Bool) {
+        let queries = TitleCleaner.queries(title: track.title, artist: track.hasKnownArtist ? track.artist : nil)
+        var problem = false
+        var plain: Found?
+
+        for source in sources {
+            for query in queries.prefix(4) {
+                var requests: [[String: String]] = []
+                if !query.artist.isEmpty { requests.append(["track_name": query.title, "artist_name": query.artist]) }
+                requests.append(["q": (query.artist + " " + query.title).trimmingCharacters(in: .whitespaces)])
+                for request in requests {
+                    do {
+                        guard let data = try await get(source + "/search", request),
+                              let items = try? JSONDecoder().decode([Item].self, from: data) else { continue }
+                        if let pick = choose(items, for: query, duration: track.duration) {
+                            if pick.synced { return (pick, false) }
+                            if plain == nil { plain = pick }
+                        }
+                    } catch {
+                        problem = true
+                    }
+                    if Task.isCancelled { return (plain, true) }
+                }
+                if plain != nil { break }
+            }
+        }
+        if let plain { return (plain, false) }
+
+        for query in queries.prefix(3) where !query.artist.isEmpty {
+            let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?"))
+            guard let artist = query.artist.addingPercentEncoding(withAllowedCharacters: allowed),
+                  let title = query.title.addingPercentEncoding(withAllowedCharacters: allowed) else { continue }
+            do {
+                if let data = try await get("https://api.lyrics.ovh/v1/\(artist)/\(title)", [:]),
+                   let answer = try? JSONDecoder().decode([String: String].self, from: data),
+                   let text = answer["lyrics"], !text.isBlank {
+                    return (Found(text: text, synced: false), false)
+                }
+            } catch {
+                problem = true
+            }
+        }
+        return (nil, problem)
+    }
+
+    /// Doğru şarkı olduğundan emin olunan en iyi sonucu seçer. Süre çok farklıysa zamanlı söz kayacağı için düz metni alınır.
+    private static func choose(_ items: [Item], for query: SongQuery, duration: Double) -> Found? {
+        var best: (score: Double, found: Found)?
+        for item in items where item.instrumental != true {
+            let title = TitleCleaner.similarity(item.trackName ?? "", query.title)
+            let artist = query.artist.isEmpty ? 0.5 : TitleCleaner.similarity(item.artistName ?? "", query.artist)
+            let gap = duration > 0 && (item.duration ?? 0) > 0 ? abs(item.duration! - duration) : 5
+            guard title >= 0.5 else { continue }
+            // Sanatçı bilinmiyorsa ya da tutmuyorsa süre kanıt sayılır.
+            guard artist >= 0.5 && !query.artist.isEmpty || (title >= 0.99 && gap <= 2) else { continue }
+
+            let found: Found
+            if let synced = item.synced, gap <= 4 {
+                found = Found(text: synced, synced: true)
+            } else if let text = item.plain ?? item.synced.map(LyricsStore.stripTimes) {
+                found = Found(text: text, synced: false)
+            } else {
+                continue
+            }
+            let score = title * 2 + artist * 2 - min(gap, 30) / 10 + (found.synced ? 2 : 0)
+            if score > (best?.score ?? -100) { best = (score, found) }
+        }
+        return best?.found
+    }
+}
+
+extension String {
+    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
 /// Kitaplıktaki tüm sözsüz şarkılar için toplu indirme.
@@ -156,20 +180,23 @@ final class BulkLyricsDownloader: ObservableObject {
     @Published private(set) var total = 0
     @Published private(set) var found = 0
     private var task: Task<Void, Never>?
+    private var run = 0
 
     func start(tracks: [Track]) {
         guard !isRunning else { return }
-        let pending = tracks.filter { !LyricsService.hasLyrics($0) }
+        let pending = tracks.filter { !$0.isLongForm && !LyricsService.hasLyrics($0) }
         total = pending.count
         done = 0
         found = 0
         guard total > 0 else { return }
         isRunning = true
+        run += 1
+        let mine = run
         task = Task { [weak self] in
             for track in pending {
-                if Task.isCancelled { break }
+                if Task.isCancelled { return }
                 let outcome = await LyricsService.fetchAndStore(track)
-                guard let self = self else { return }
+                guard let self, self.run == mine else { return }
                 if case .found = outcome { self.found += 1 }
                 self.done += 1
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -180,6 +207,8 @@ final class BulkLyricsDownloader: ObservableObject {
 
     func cancel() {
         task?.cancel()
+        task = nil
+        run += 1
         isRunning = false
     }
 }

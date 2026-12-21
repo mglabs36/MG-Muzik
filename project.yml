@@ -1,13 +1,15 @@
 name: MGMuzik
 options:
   bundleIdPrefix: com.mgmuzik
+  developmentLanguage: tr
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
+    # Yayın derlemesinde son basamak ve derleme numarası GitHub Actions tarafından her seferinde yükseltilir.
+    MARKETING_VERSION: "2.0.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -16,10 +18,16 @@ targets:
     platform: iOS
     sources:
       - MGMuzik
+      - Shared
+    dependencies:
+      - target: MGWidgets
     info:
       path: Config/Info.plist
       properties:
         CFBundleDisplayName: "MG Müzik"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [tr]
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIBackgroundModes:
@@ -27,6 +35,9 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
+        NSUserActivityTypes:
+          - com.mgmuzik.app.listening
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -36,9 +47,68 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: Config/MGMuzik.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.mgmuzik.app]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mgmuzik.app
         PRODUCT_NAME: MGMuzik
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
+  MGWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+    info:
+      path: Config/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: "MG Müzik"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Config/MGWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.mgmuzik.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mgmuzik.app.widgets
+        PRODUCT_NAME: MGWidgets
+        GENERATE_INFOPLIST_FILE: NO
+  MGTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/Unit
+      - path: Tests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: MGMuzik
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  MGUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests/UI
+    dependencies:
+      - target: MGMuzik
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MGMuzik:
+    build:
+      targets:
+        MGMuzik: all
+        MGTests: [test]
+        MGUITests: [test]
+    test:
+      targets: [MGTests, MGUITests]

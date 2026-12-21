@@ -4,6 +4,7 @@ import AVKit
 // MARK: - Şarkı satırı
 
 struct TrackRow: View {
+    @ObservedObject var appSettings = AppSettings.shared
     let track: Track
     let isCurrent: Bool
     let isPlaying: Bool
@@ -50,7 +51,7 @@ struct TrackRow: View {
 // MARK: - Etkileşimli şarkı hücresi (List içinde kullanılır)
 
 private enum CellSheet: String, Identifiable {
-    case playlist, edit
+    case playlist, edit, fixTags
 
     var id: String { rawValue }
 }
@@ -125,6 +126,11 @@ struct TrackCell: View {
                 Label("Bilgileri Düzenle", systemImage: "pencil")
             }
             Button {
+                sheet = .fixTags
+            } label: {
+                Label("Etiketleri Otomatik Düzelt", systemImage: "wand.and.stars")
+            }
+            Button {
                 library.toggleFavorite(track)
             } label: {
                 Label(track.isFavorite ? "Favoriden Çıkar" : "Favorilere Ekle",
@@ -143,6 +149,8 @@ struct TrackCell: View {
                 AddToPlaylistSheet(track: track)
             case .edit:
                 TrackEditSheet(track: track)
+            case .fixTags:
+                TagLookupSheet(track: track)
             }
         }
     }
@@ -156,6 +164,7 @@ struct TrackCell: View {
 // MARK: - Koleksiyon başlığı (albüm, sanatçı, çalma listesi)
 
 struct CollectionHeader: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var player: AudioPlayerManager
 
     let title: String
@@ -259,6 +268,7 @@ struct AlbumCard: View {
 // MARK: - Boş durum
 
 struct EmptyStateView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     let systemImage: String
     let title: String
     let message: String

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct StatsView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
 
     private struct StatRow: Identifiable {

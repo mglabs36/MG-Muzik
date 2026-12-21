@@ -6,13 +6,19 @@ import UIKit
 
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published private(set) var tracks: [Track] = []
+    @Published private(set) var tracks: [Track] = [] {
+        didSet { indexByID = [:] }
+    }
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var isImporting = false
     @Published var errorMessage: String?
-    @Published private(set) var isAnalyzing = false
-    /// Bir şarkının ses seviyesi ölçüldüğünde yayınlanır.
-    let loudnessUpdated = PassthroughSubject<Track, Never>()
+    /// Bir şarkının bilgileri değiştiğinde yayınlanır.
+    let trackChanged = PassthroughSubject<Track, Never>()
+    private var isScanning = false
+    private var rescanRequested = false
+    private var saveScheduled = false
+    private var indexByID: [UUID: Int] = [:]
+    private let writer = DispatchQueue(label: "mg.library.save", qos: .utility)
 
     private struct LibraryData: Codable {
         var tracks: [Track]
@@ -30,7 +36,10 @@ final class LibraryStore: ObservableObject {
         let groups = Dictionary(grouping: tracks, by: { $0.album })
         return groups.map { entry -> Album in
             let sorted = entry.value.sorted {
-                $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+                let a = $0.trackIndex, b = $1.trackIndex
+                if a != b, a > 0, b > 0 { return a < b }
+                if (a > 0) != (b > 0) { return a > 0 }
+                return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
             }
             let artists = Set(entry.value.map { $0.artist })
             let artist = artists.count == 1 ? (artists.first ?? "") : "Çeşitli Sanatçılar"
@@ -71,10 +80,16 @@ final class LibraryStore: ObservableObject {
         return Array(played.sorted { $0.playCount > $1.playCount }.prefix(15))
     }
 
+    func track(_ id: UUID) -> Track? {
+        if indexByID.count != tracks.count {
+            indexByID = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        guard let i = indexByID[id], i < tracks.count else { return nil }
+        return tracks[i]
+    }
+
     func tracks(in playlist: Playlist) -> [Track] {
-        var lookup: [UUID: Track] = [:]
-        for track in tracks { lookup[track.id] = track }
-        return playlist.trackIDs.compactMap { lookup[$0] }
+        playlist.trackIDs.compactMap { track($0) }
     }
 
     func storageUsed() -> Int64 {
@@ -88,19 +103,54 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Kalıcılık
 
+    private static var backupFile: URL { Storage.appSupport.appendingPathComponent("library.backup.json") }
+
     private func load() {
-        guard let data = try? Data(contentsOf: Storage.libraryFile),
-              let decoded = try? JSONDecoder().decode(LibraryData.self, from: data) else { return }
-        tracks = decoded.tracks.filter { FileManager.default.fileExists(atPath: $0.fileURL.path) }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: Storage.libraryFile.path) || fm.fileExists(atPath: Self.backupFile.path) else { return }
+        func read(_ url: URL) -> LibraryData? {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? JSONDecoder().decode(LibraryData.self, from: data)
+        }
+        var decoded = read(Storage.libraryFile)
+        if decoded != nil {
+            // Sağlam açılan kitaplığın yedeği tutulur.
+            try? fm.removeItem(at: Self.backupFile)
+            try? fm.copyItem(at: Storage.libraryFile, to: Self.backupFile)
+        } else {
+            // Okunamayan dosya silinmez, kenara alınır; son sağlam yedekten dönülür.
+            let stamp = Int(Date().timeIntervalSince1970)
+            try? fm.moveItem(at: Storage.libraryFile, to: Storage.appSupport.appendingPathComponent("library-okunamadi-\(stamp).json"))
+            decoded = read(Self.backupFile)
+            errorMessage = decoded == nil
+                ? "Kitaplık dosyası okunamadı. Şarkıların duruyor ve yeniden taranacak; eski dosya da saklandı."
+                : "Kitaplık dosyası okunamadı, son yedekten geri yüklendi."
+        }
+        guard let decoded else { return }
+        var seen = Set<String>()
+        // Eski sürümdeki çift tarama hatasından kalan, aynı dosyayı gösteren kayıtlar teke indirilir.
+        tracks = decoded.tracks.filter { fm.fileExists(atPath: $0.fileURL.path) && seen.insert($0.fileName).inserted }
         playlists = decoded.playlists
     }
 
+    /// Art arda gelen değişiklikleri tek yazmada toplar; yazma arka planda yapılır.
     private func save() {
-        do {
-            let data = try JSONEncoder().encode(LibraryData(tracks: tracks, playlists: playlists))
-            try data.write(to: Storage.libraryFile, options: .atomic)
-        } catch {
-            errorMessage = "Kitaplık kaydedilemedi."
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.flush() }
+    }
+
+    /// Bekleyen değişiklikleri hemen yazar (uygulama arka plana geçerken).
+    func flush() {
+        guard saveScheduled else { return }
+        saveScheduled = false
+        let data = LibraryData(tracks: tracks, playlists: playlists)
+        writer.async { [weak self] in
+            do {
+                try JSONEncoder().encode(data).write(to: Storage.libraryFile, options: .atomic)
+            } catch {
+                DispatchQueue.main.async { self?.errorMessage = "Kitaplık kaydedilemedi." }
+            }
         }
     }
 
@@ -110,12 +160,13 @@ final class LibraryStore: ObservableObject {
         isImporting = true
         defer { isImporting = false }
         var failed = 0
+        var skipped = 0
 
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-            let dest = Storage.musicDirectory.appendingPathComponent(url.lastPathComponent)
+            var dest = Storage.musicDirectory.appendingPathComponent(url.lastPathComponent)
 
             // Söz dosyaları (.lrc) şarkıyla aynı adla Music klasörüne kopyalanır.
             if url.pathExtension.lowercased() == "lrc" {
@@ -124,11 +175,18 @@ final class LibraryStore: ObservableObject {
                 continue
             }
 
-            if FileManager.default.fileExists(atPath: dest.path) { continue }
+            if FileManager.default.fileExists(atPath: dest.path) {
+                // Birebir aynı dosyaysa atla, yalnızca adı aynıysa yeni adla ekle.
+                if FileManager.default.contentsEqual(atPath: url.path, andPath: dest.path) { skipped += 1; continue }
+                dest = Self.freeName(for: dest)
+            }
 
             do {
+                let target = dest
+                importingNames.insert(target.lastPathComponent)
+                defer { importingNames.remove(target.lastPathComponent) }
                 try await Task.detached(priority: .userInitiated) {
-                    try FileManager.default.copyItem(at: url, to: dest)
+                    try FileManager.default.copyItem(at: url, to: target)
                 }.value
                 if let track = await makeTrack(fileName: dest.lastPathComponent) {
                     tracks.append(track)
@@ -142,26 +200,55 @@ final class LibraryStore: ObservableObject {
         }
 
         save()
-        if failed > 0 {
-            errorMessage = "\(failed) dosya eklenemedi. Desteklenen bir ses dosyası olduğundan emin ol."
+        var notes: [String] = []
+        if failed > 0 { notes.append("\(failed) dosya eklenemedi. Desteklenen bir ses dosyası olduğundan emin ol.") }
+        if skipped > 0 { notes.append("\(skipped) dosya zaten kitaplıkta olduğu için atlandı.") }
+        if !notes.isEmpty { errorMessage = notes.joined(separator: "\n") }
+    }
+
+    private var importingNames = Set<String>()
+
+    private static func freeName(for url: URL) -> URL {
+        let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+        var n = 2
+        while true {
+            let candidate = url.deletingLastPathComponent().appendingPathComponent("\(base) (\(n)).\(ext)")
+            if !FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+            n += 1
         }
     }
 
-    /// Music klasörünü tarar: yeni dosyaları ekler, silinenleri kaldırır.
+    /// Music klasörünü tarar: yeni dosyaları ekler, silinenleri kaldırır. Aynı anda tek tarama çalışır.
     func scanMusicFolder() async {
+        if isScanning {
+            rescanRequested = true
+            while isScanning { try? await Task.sleep(nanoseconds: 200_000_000) }
+            return
+        }
+        isScanning = true
+        repeat {
+            rescanRequested = false
+            await scanOnce()
+        } while rescanRequested
+        isScanning = false
+        await readMissingTags()
+    }
+
+    private func scanOnce() async {
         let fm = FileManager.default
         var changed = false
 
-        let before = tracks.count
-        tracks.removeAll { !fm.fileExists(atPath: $0.fileURL.path) }
-        if tracks.count != before { changed = true }
+        let existing = tracks.filter { fm.fileExists(atPath: $0.fileURL.path) }
+        if existing.count != tracks.count { tracks = existing; changed = true }
 
-        let known = Set(tracks.map { $0.fileName })
         let files = (try? fm.contentsOfDirectory(atPath: Storage.musicDirectory.path)) ?? []
-        for file in files.sorted() where !known.contains(file) {
+        for file in files.sorted() {
             let ext = (file as NSString).pathExtension.lowercased()
-            guard Storage.audioExtensions.contains(ext) else { continue }
+            guard Storage.audioExtensions.contains(ext), !importingNames.contains(file),
+                  !tracks.contains(where: { $0.fileName == file }) else { continue }
             if let track = await makeTrack(fileName: file) {
+                // Beklerken içe aktarma aynı dosyayı eklemiş olabilir.
+                guard !tracks.contains(where: { $0.fileName == file }) else { continue }
                 tracks.append(track)
                 changed = true
             }
@@ -175,6 +262,27 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    /// Önceki sürümlerde eklenmiş şarkıların tür, yıl ve parça numarasını dosyadan okur.
+    private func readMissingTags() async {
+        let pending = tracks.filter { $0.tagVersion < Track.currentTagVersion }.map { ($0.id, $0.fileURL) }
+        guard !pending.isEmpty else { return }
+        let found = await Task.detached(priority: .utility) {
+            pending.map { ($0.0, TagIO.read($0.1)) }
+        }.value
+        var updated = tracks
+        let lookup = Dictionary(found.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
+        for i in updated.indices {
+            guard let entry = lookup[updated[i].id] else { continue }
+            updated[i].tagVersion = Track.currentTagVersion
+            guard let tag = entry else { continue }
+            if updated[i].genre.isEmpty { updated[i].genre = tag.genre }
+            if updated[i].year.isEmpty { updated[i].year = tag.year }
+            if updated[i].trackNumber.isEmpty { updated[i].trackNumber = tag.trackNumber }
+        }
+        tracks = updated
+        save()
+    }
+
     // MARK: - Şarkı işlemleri
 
     func delete(_ track: Track) {
@@ -182,7 +290,11 @@ final class LibraryStore: ObservableObject {
         for index in playlists.indices {
             playlists[index].trackIDs.removeAll { $0 == track.id }
         }
-        try? FileManager.default.removeItem(at: track.fileURL)
+        // Dosyayı gösteren başka bir kayıt varsa dosyaya dokunulmaz.
+        if !tracks.contains(where: { $0.fileName == track.fileName }) {
+            try? FileManager.default.removeItem(at: track.fileURL)
+        }
+        LyricsStore.store("", trackID: track.id)
         try? FileManager.default.removeItem(at: track.artworkURL)
         ArtworkCache.remove(track)
         save()
@@ -192,6 +304,7 @@ final class LibraryStore: ObservableObject {
         guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
         tracks[index].isFavorite.toggle()
         save()
+        trackChanged.send(tracks[index])
     }
 
     func recordPlay(_ id: UUID) {
@@ -209,16 +322,25 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Şarkı bilgilerini düzenleme
 
-    func updateTrack(_ track: Track, title: String, artist: String, album: String) {
-        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
-        func clean(_ s: String, fallback: String) -> String {
+    func updateTrack(_ id: UUID, with values: TagValues) {
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        func clean(_ s: String, _ fallback: String) -> String {
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
             return t.isEmpty ? fallback : t
         }
-        tracks[index].title = clean(title, fallback: tracks[index].title)
-        tracks[index].artist = clean(artist, fallback: "Bilinmeyen Sanatçı")
-        tracks[index].album = clean(album, fallback: "Bilinmeyen Albüm")
+        var track = tracks[index]
+        track.title = clean(values.title, track.title)
+        track.artist = clean(values.artist, Track.unknownArtist)
+        track.album = clean(values.album, Track.unknownAlbum)
+        track.genre = clean(values.genre, "")
+        track.year = clean(values.year, "")
+        track.trackNumber = clean(values.trackNumber, "")
+        track.tagVersion = Track.currentTagVersion
+        tracks[index] = track
+        if let art = values.artwork { setArtwork(for: track, imageData: art) } else if values.removeArtwork { removeArtwork(for: track) }
         save()
+        LyricsService.forgetAttempt(id)
+        if let updated = self.track(id) { trackChanged.send(updated) }
     }
 
     func setArtwork(for track: Track, imageData: Data) {
@@ -239,47 +361,13 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
-    // MARK: - Ses seviyesi ölçümü
-
-    /// Ölçülmesi gereken (uzun kayıt olmayan) şarkı sayısı.
-    var pendingLoudnessCount: Int {
-        tracks.filter { $0.loudnessDB == nil && !$0.isLongForm }.count
-    }
-
-    /// Ölçülmemiş şarkıları arka planda tek tek ölçer.
-    func analyzeLoudnessIfNeeded() async {
-        guard !isAnalyzing else { return }
-        isAnalyzing = true
-        defer { isAnalyzing = false }
-
-        var sinceSave = 0
-        while let next = tracks.first(where: { $0.loudnessDB == nil && !$0.isLongForm }) {
-            let id = next.id
-            let url = next.fileURL
-            let measured = await Task.detached(priority: .utility) {
-                await LoudnessAnalyzer.rmsDB(url: url)
-            }.value
-            guard let index = tracks.firstIndex(where: { $0.id == id }) else { continue }
-            // Ölçülemeyen dosyaya tekrar tekrar denememek için nötr bir değer yazılır.
-            tracks[index].loudnessDB = measured ?? -18
-            loudnessUpdated.send(tracks[index])
-            sinceSave += 1
-            if sinceSave >= 5 {
-                save()
-                sinceSave = 0
-            }
-        }
-        if sinceSave > 0 { save() }
-    }
-
     // MARK: - Çift kopya bulma
 
     private nonisolated static func normalizedKey(_ text: String) -> String {
-        var t = text.lowercased()
+        var t = text.searchKey
         if let range = t.range(of: "\\s*\\(\\d+\\)\\s*$", options: .regularExpression) {
             t.removeSubrange(range)
         }
-        t = t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
         return String(t.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
@@ -302,7 +390,9 @@ final class LibraryStore: ObservableObject {
         let byName = Dictionary(grouping: tracks) {
             Self.normalizedKey($0.title) + "|" + Self.normalizedKey($0.artist)
         }
-        for (_, list) in byName where list.count > 1 {
+        for (_, all) in byName where all.count > 1 {
+            var files = Set<String>()
+            let list = all.filter { files.insert($0.fileName).inserted }
             var cluster: [Track] = []
             for t in list.sorted(by: { $0.duration < $1.duration }) {
                 if let last = cluster.last, abs(t.duration - last.duration) > 3 {
@@ -344,7 +434,7 @@ final class LibraryStore: ObservableObject {
 
     /// Kopyaları siler; favori, dinleme sayısı, çalma listesi ve sözleri korunan şarkıya aktarır.
     func mergeDuplicates(keeper: Track, removing extras: [Track]) {
-        for extra in extras where extra.id != keeper.id {
+        for extra in extras where extra.id != keeper.id && extra.fileName != keeper.fileName {
             guard let keepIndex = tracks.firstIndex(where: { $0.id == keeper.id }) else { break }
             guard let old = tracks.first(where: { $0.id == extra.id }) else { continue }
             tracks[keepIndex].playCount += old.playCount
@@ -424,6 +514,9 @@ final class LibraryStore: ObservableObject {
             tracks[index].playCount = old.playCount
             tracks[index].lastPlayedAt = old.lastPlayedAt
             tracks[index].listenedSeconds = old.listenedSeconds
+            if !old.genre.isEmpty { tracks[index].genre = old.genre }
+            if !old.year.isEmpty { tracks[index].year = old.year }
+            if !old.trackNumber.isEmpty { tracks[index].trackNumber = old.trackNumber }
             matched += 1
         }
 
@@ -445,10 +538,10 @@ final class LibraryStore: ObservableObject {
     // MARK: - Çalma listeleri
 
     @discardableResult
-    func createPlaylist(named name: String) -> Playlist? {
+    func createPlaylist(named name: String, trackIDs: [UUID] = []) -> Playlist? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let playlist = Playlist(id: UUID(), name: trimmed, trackIDs: [], createdAt: Date())
+        let playlist = Playlist(id: UUID(), name: trimmed, trackIDs: trackIDs, createdAt: Date())
         playlists.append(playlist)
         save()
         return playlist
@@ -542,6 +635,15 @@ final class LibraryStore: ObservableObject {
             return (t?.isEmpty ?? true) ? nil : t
         }
 
+        // Kendi okuyucumuz dosyanın içeriğine bakar; sistemin göremediği etiketleri de yakalar.
+        let own = await Task.detached(priority: .userInitiated) { TagIO.read(url) }.value
+        if let own {
+            title = clean(own.title) ?? title
+            artist = clean(own.artist) ?? artist
+            album = clean(own.album) ?? album
+            artworkData = own.artwork ?? artworkData
+        }
+
         let id = UUID()
         var hasArtwork = false
         if let data = artworkData, let jpeg = Self.downsizedJPEG(from: data) {
@@ -565,7 +667,11 @@ final class LibraryStore: ObservableObject {
             addedAt: Date(),
             playCount: 0,
             lastPlayedAt: nil,
-            listenedSeconds: 0
+            listenedSeconds: 0,
+            genre: own?.genre ?? "",
+            year: own?.year ?? "",
+            trackNumber: own?.trackNumber ?? "",
+            tagVersion: Track.currentTagVersion
         )
     }
 

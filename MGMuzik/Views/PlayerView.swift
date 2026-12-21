@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum PlayerSheet: String, Identifiable {
-    case queue, lyrics, edit, playlist, equalizer
+    case queue, lyrics, edit, fixTags, playlist, equalizer
 
     var id: String { rawValue }
 }
@@ -16,7 +16,7 @@ struct PlayerView: View {
 
     /// Favori durumu ve düzenlemeler kitaplıktaki güncel kayıttan okunur.
     private var track: Track? {
-        library.tracks.first { $0.id == player.currentTrack?.id } ?? player.currentTrack
+        player.currentTrack.map { library.track($0.id) ?? $0 }
     }
 
     var body: some View {
@@ -38,25 +38,33 @@ struct PlayerView: View {
         .sheet(item: $sheet) { item in
             sheetContent(item)
         }
-        .onChange(of: player.currentTrack?.id) { id in
+        .onChange(of: player.currentTrack?.id) { _, id in
             if id == nil { dismiss() }
         }
+        .onAppear { player.graph.setVisualizer(needsFeed) }
+        .onDisappear { player.graph.setVisualizer(false) }
+        .onChange(of: needsFeed) { _, on in player.graph.setVisualizer(on) }
     }
+
+    private var needsFeed: Bool { settings.visualizer != .off || settings.artworkAnimation != .off }
 
     private func portraitLayout(_ track: Track) -> some View {
         VStack(spacing: 22) {
             header
 
-            ArtworkView(track: track, cornerRadius: 22)
+            ArtworkStage(track: track)
                 .frame(maxWidth: 360, maxHeight: 360)
-                .shadow(color: Color.black.opacity(0.45), radius: 24, y: 14)
-                .scaleEffect(player.isPlaying ? 1 : 0.88)
-                .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
                 .padding(.horizontal, 30)
+
+            if settings.visualizer != .off {
+                VisualizerView(style: settings.visualizer)
+                    .frame(height: 44)
+                    .padding(.horizontal, 28)
+            }
 
             titleRow(track)
 
-            ProgressSection(progress: player.progress, duration: player.duration) { value in
+            ScrubBar(progress: player.progress, duration: player.duration) { value in
                 player.seek(to: value)
             }
             .padding(.horizontal, 28)
@@ -76,17 +84,14 @@ struct PlayerView: View {
     private func landscapeLayout(_ track: Track, height: CGFloat) -> some View {
         let side = max(120, height - 48)
         return HStack(spacing: 20) {
-            ArtworkView(track: track, cornerRadius: 18)
+            ArtworkStage(track: track, cornerRadius: 18)
                 .frame(width: side, height: side)
-                .shadow(color: Color.black.opacity(0.45), radius: 18, y: 10)
-                .scaleEffect(player.isPlaying ? 1 : 0.9)
-                .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
                 .padding(.leading, 24)
 
             VStack(spacing: 6) {
                 header
                 titleRow(track)
-                ProgressSection(progress: player.progress, duration: player.duration) { value in
+                ScrubBar(progress: player.progress, duration: player.duration) { value in
                     player.seek(to: value)
                 }
                 .padding(.horizontal, 28)
@@ -115,6 +120,10 @@ struct PlayerView: View {
             if let t = track {
                 TrackEditSheet(track: t)
             }
+        case .fixTags:
+            if let t = track {
+                TagLookupSheet(track: t)
+            }
         case .playlist:
             if let t = track {
                 AddToPlaylistSheet(track: t)
@@ -142,7 +151,8 @@ struct PlayerView: View {
                 Text("ÇALIYOR")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
-                if let album = track?.album {
+                if let track, track.hasKnownAlbum {
+                    let album = track.album
                     Text(album)
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
@@ -154,6 +164,11 @@ struct PlayerView: View {
                     sheet = .edit
                 } label: {
                     Label("Bilgileri Düzenle", systemImage: "pencil")
+                }
+                Button {
+                    sheet = .fixTags
+                } label: {
+                    Label("Etiketleri Otomatik Düzelt", systemImage: "wand.and.stars")
                 }
                 Button {
                     sheet = .playlist
@@ -186,6 +201,13 @@ struct PlayerView: View {
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if player.isDolby {
+                    Label("Dolby", systemImage: "hifispeaker.2.fill")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.16), in: Capsule())
+                }
             }
             Spacer()
             Button {
@@ -206,7 +228,7 @@ struct PlayerView: View {
         HStack(spacing: 0) {
             Button {
                 Haptics.tap()
-                player.isShuffled.toggle()
+                player.toggleShuffle()
             } label: {
                 Image(systemName: "shuffle")
                     .font(.title3)
@@ -367,7 +389,7 @@ struct PlayerView: View {
            let color = ArtworkCache.tint(for: t) {
             return Color(color)
         }
-        return settings.accent.color
+        return settings.tint
     }
 
     /// Seçilen stile göre koyu gradyan (albüm rengi, vurgu rengi veya siyah).
@@ -384,49 +406,5 @@ struct PlayerView: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: track?.id)
-    }
-}
-
-struct ProgressSection: View {
-    @ObservedObject var progress: PlaybackProgress
-    let duration: Double
-    let onSeek: (Double) -> Void
-
-    @State private var scrubbing = false
-    @State private var scrubValue: Double = 0
-
-    private var shownTime: Double {
-        scrubbing ? scrubValue : progress.time
-    }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Slider(
-                value: Binding(
-                    get: { shownTime },
-                    set: { scrubValue = $0 }
-                ),
-                in: 0...max(duration, 1),
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubValue = progress.time
-                        scrubbing = true
-                    } else {
-                        onSeek(scrubValue)
-                        scrubbing = false
-                    }
-                }
-            )
-            .tint(Color.white)
-
-            HStack {
-                Text(shownTime.clockString)
-                Spacer()
-                Text("-" + max(duration - shownTime, 0).clockString)
-            }
-            .font(.caption)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-        }
     }
 }

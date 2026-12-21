@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SongsView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     enum Scope {
         case all
         case favorites

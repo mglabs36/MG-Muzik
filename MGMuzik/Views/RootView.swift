@@ -1,10 +1,8 @@
 import SwiftUI
-import Combine
 import UniformTypeIdentifiers
 
 struct RootView: View {
     @EnvironmentObject private var library: LibraryStore
-    @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.scenePhase) private var scenePhase
@@ -13,36 +11,24 @@ struct RootView: View {
         TabView {
             HomeView()
                 .tabItem { Label("Ana Sayfa", systemImage: "house.fill") }
-
             LibraryRootView()
                 .tabItem { Label("Kitaplık", systemImage: "books.vertical.fill") }
-
             PlaylistsView()
                 .tabItem { Label("Listeler", systemImage: "music.note.list") }
-
             SearchView()
                 .tabItem { Label("Ara", systemImage: "magnifyingglass") }
         }
-        .tint(settings.accent.color)
-        .id(settings.accent)
-        .preferredColorScheme(settings.appearance.scheme)
+        .tint(settings.tint)
         .sheet(isPresented: $ui.showPlayer) {
             PlayerView()
-                .preferredColorScheme(.dark)
+                .environment(\.colorScheme, .dark)
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $ui.showSettings) {
-            SettingsView()
-                .tint(settings.accent.color)
+            SettingsView().tint(settings.tint)
         }
-        .fileImporter(
-            isPresented: $ui.showImporter,
-            allowedContentTypes: Storage.importTypes,
-            allowsMultipleSelection: true
-        ) { result in
-            if case .success(let urls) = result {
-                Task { await library.importFiles(urls) }
-            }
+        .fileImporter(isPresented: $ui.showImporter, allowedContentTypes: Storage.importTypes, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { Task { await library.importFiles(urls) } }
         }
         .overlay {
             if library.isImporting {
@@ -51,48 +37,21 @@ struct RootView: View {
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
-        .alert(
-            "Bilgi",
-            isPresented: Binding(
-                get: { library.errorMessage != nil },
-                set: { if !$0 { library.errorMessage = nil } }
-            )
-        ) {
+        .alert("Bilgi", isPresented: Binding(get: { library.errorMessage != nil }, set: { if !$0 { library.errorMessage = nil } })) {
             Button("Tamam", role: .cancel) {}
         } message: {
             Text(library.errorMessage ?? "")
         }
-        .onReceive(player.trackStarted.receive(on: DispatchQueue.main)) { id in
-            library.recordPlay(id)
-            if settings.autoLyrics, let track = library.tracks.first(where: { $0.id == id }) {
-                Task { await LyricsService.autoFetchIfNeeded(track) }
+        .onAppear { settings.appearance.apply() }
+        .onChange(of: settings.appearance) { _, mode in mode.apply() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                settings.appearance.apply()
+                AppModel.shared.becameActive()
+            } else {
+                AppModel.shared.leftForeground()
             }
         }
-        .onReceive(library.loudnessUpdated) { track in
-            player.refreshCurrent(track)
-        }
-        .onChange(of: library.tracks.count) { _ in
-            if settings.normalizeVolume {
-                Task { await library.analyzeLoudnessIfNeeded() }
-            }
-        }
-        .onChange(of: settings.normalizeVolume) { isOn in
-            if isOn { Task { await library.analyzeLoudnessIfNeeded() } }
-        }
-        .onReceive(player.listeningRecorded.receive(on: DispatchQueue.main)) { entry in
-            library.addListening(entry.0, seconds: entry.1)
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase != .active {
-                player.persistState()
-            }
-        }
-        .task {
-            await library.scanMusicFolder()
-            player.restore(tracks: library.tracks)
-            if settings.normalizeVolume {
-                await library.analyzeLoudnessIfNeeded()
-            }
-        }
+        .task { await AppModel.shared.launch() }
     }
 }

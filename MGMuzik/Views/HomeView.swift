@@ -1,9 +1,14 @@
 import SwiftUI
 
 struct HomeView: View {
+    @ObservedObject var appSettings = AppSettings.shared
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var ui: UIState
+    @EnvironmentObject private var history: HistoryStore
+    @EnvironmentObject private var analysis: AnalysisStore
+
+    @State private var mixes: [Mix] = []
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -30,6 +35,7 @@ struct HomeView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
                             heroCard
+                            mixRail
                             trackRail("Son Çalınanlar", library.recentlyPlayed)
                             trackRail("En Çok Çalınanlar", library.mostPlayed)
                             trackRail("Yeni Eklenenler", library.recentlyAdded)
@@ -40,6 +46,9 @@ struct HomeView: View {
                 }
             }
             .navigationTitle(greeting)
+            .task(id: "\(library.tracks.count)-\(history.entries.count)-\(analysis.results.count / 20)") {
+                mixes = AppModel.shared.mixes()
+            }
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
@@ -84,6 +93,26 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private var mixRail: some View {
+        if !mixes.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Sana Özel")
+                    .font(.title3.bold())
+                    .padding(.horizontal)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 14) {
+                        ForEach(mixes) { mix in
+                            NavigationLink { MixDetailView(mix: mix) } label: { MixCard(mix: mix) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+        }
     }
 
     @ViewBuilder
