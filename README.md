@@ -13,6 +13,10 @@ iOS için şık ve hızlı bir müzik çalar (SwiftUI, iOS 16+). Cihazındaki se
 - Şarkı sözleri (.lrc veya gömülü), ekolayzer (5 bant + hazır ayarlar), vurgu rengi ve tema seçenekleri
 - Şarkı bilgisi ve kapak düzenleme, sesli kitap modu (kaldığın yerden devam, 15 sn sarma), dinleme istatistikleri
 - Son çalınanı hatırlama, yedekle ve geri yükle
+- Düzenlenen şarkı adı/sanatçı/albüm/kapak ses dosyasının kendisine de yazılır (MP3, M4A/M4B, FLAC)
+- Şarkılar arası yumuşak geçiş (crossfade), ses seviyesi eşitleme, yatay ekran düzeni
+- Çift kopya bulma ve temizleme
+- Şarkı sözlerini LRCLIB'den otomatik veya toplu indirme
 - Dosyalar uygulamasında "MG Müzik > Music" klasörüne atılan şarkılar otomatik eklenir
 
 ## Yapı

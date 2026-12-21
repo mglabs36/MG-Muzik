@@ -48,8 +48,19 @@ final class AudioPlayerManager: ObservableObject {
     /// Dinlenen süreyi (şarkı kimliği, saniye) yayınlar.
     let listeningRecorded = PassthroughSubject<(UUID, Double), Never>()
 
-    private let player = AVPlayer()
-    private var timeObserver: Any?
+    /// Yumuşak geçiş için iki oynatıcı kullanılır; çalan her zaman `players[activeIndex]`.
+    private let players = [AVPlayer(), AVPlayer()]
+    private var activeIndex = 0
+    private var player: AVPlayer { players[activeIndex] }
+    private var timeObservers: [Any] = []
+    private var fadeTimer: Timer?
+    private var fadingOut: AVPlayer?
+    private var fadingOutBase: Float = 1
+    private var useCrossfadeOnce = false
+    private var lastFadeSeconds: Double = 0
+    private var baseVolume: Float = 1
+    /// Ses eşitleme hedefi (dBFS, RMS). Bundan yüksek sesli şarkılar kısılır.
+    private let normalizationTarget = -18.0
     private var endObserver: NSObjectProtocol?
     private var history: [Track] = []
     private var artwork: UIImage?
@@ -64,7 +75,7 @@ final class AudioPlayerManager: ObservableObject {
 
     init() {
         configureAudioSession()
-        addTimeObserver()
+        addTimeObservers()
         setupRemoteCommands()
         observeSessionNotifications()
 
@@ -73,6 +84,12 @@ final class AudioPlayerManager: ObservableObject {
             .sink { [weak self] _ in
                 self?.equalizerChanged()
             }
+            .store(in: &cancellables)
+
+        AppSettings.shared.$normalizeVolume
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applyVolume() }
             .store(in: &cancellables)
     }
 
@@ -109,6 +126,7 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     func pause() {
+        finishFade()
         player.pause()
         isPlaying = false
         updateNowPlaying()
@@ -153,6 +171,7 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        finishFade()
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         progress.time = target
         lastTick = -1
@@ -186,7 +205,16 @@ final class AudioPlayerManager: ObservableObject {
         guard currentTrack?.id == track.id else { return }
         currentTrack = track
         artwork = ArtworkCache.image(for: track)
+        applyVolume()
         updateNowPlaying()
+    }
+
+    /// Ses dosyası değiştirildiyse (etiket yazıldı) çalan şarkıyı kaldığı yerden sessizce yeniden yükler.
+    func reloadCurrentFile(_ track: Track) {
+        guard currentTrack?.id == track.id else { return }
+        let position = progress.time
+        let wasPlaying = isPlaying
+        load(track, anchor: false, autoplay: wasPlaying, startAt: position, silent: true)
     }
 
     // MARK: - Sıra yönetimi
@@ -224,8 +252,11 @@ final class AudioPlayerManager: ObservableObject {
 
     func stop() {
         flushListening()
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        finishFade()
+        for p in players {
+            p.pause()
+            p.replaceCurrentItem(with: nil)
+        }
         if let observer = endObserver {
             NotificationCenter.default.removeObserver(observer)
             endObserver = nil
@@ -345,7 +376,7 @@ final class AudioPlayerManager: ObservableObject {
 
     // MARK: - İç işleyiş
 
-    private func load(_ track: Track, anchor: Bool, autoplay: Bool = true, startAt: Double? = nil) {
+    private func load(_ track: Track, anchor: Bool, autoplay: Bool = true, startAt: Double? = nil, silent: Bool = false) {
         flushListening()
         saveResume()
 
@@ -353,6 +384,21 @@ final class AudioPlayerManager: ObservableObject {
             NotificationCenter.default.removeObserver(observer)
             endObserver = nil
         }
+
+        // Yumuşak geçiş: eski oynatıcı çalmaya devam eder, yenisi sessizden yükselir.
+        let fadeSeconds = useCrossfadeOnce ? lastFadeSeconds : 0
+        useCrossfadeOnce = false
+        finishFade()
+        var outgoing: AVPlayer?
+        if fadeSeconds > 0, isPlaying, player.currentItem != nil {
+            outgoing = player
+            activeIndex = 1 - activeIndex
+        }
+        for other in players where other !== player && other !== outgoing {
+            other.pause()
+            other.replaceCurrentItem(with: nil)
+        }
+
         let item = AVPlayerItem(url: track.fileURL)
         item.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: item)
@@ -372,6 +418,8 @@ final class AudioPlayerManager: ObservableObject {
         artwork = ArtworkCache.image(for: track)
         isLongForm = track.isLongForm
         updateRemoteMode()
+        applyVolume()
+        if outgoing != nil { player.volume = 0 }
 
         var start = startAt ?? 0
         if startAt == nil && isLongForm {
@@ -387,11 +435,86 @@ final class AudioPlayerManager: ObservableObject {
             isPlaying = false
         }
         if start > 0 { seek(to: start) }
+        if let out = outgoing, start <= 0 {
+            beginFade(from: out, seconds: fadeSeconds)
+        } else if let out = outgoing {
+            out.pause()
+            out.replaceCurrentItem(with: nil)
+            out.volume = 1
+            player.volume = baseVolume
+        }
         updateNowPlaying()
-        if autoplay { trackStarted.send(track.id) }
+        if autoplay && !silent { trackStarted.send(track.id) }
 
         eqProcessor = nil
         if equalizer.isActive { attachEqualizer() }
+    }
+
+    // MARK: - Yumuşak geçiş ve ses eşitleme
+
+    private func hasNextForAuto() -> Bool {
+        if !userQueue.isEmpty { return true }
+        guard !queue.isEmpty else { return false }
+        if isShuffled && queue.count > 1 { return true }
+        guard let anchor = anchorID,
+              let index = queue.firstIndex(where: { $0.id == anchor }) else { return false }
+        return index + 1 < queue.count || repeatMode == .all
+    }
+
+    private func maybeStartCrossfade(position: Double) {
+        let fade = AppSettings.shared.crossfadeSeconds
+        guard fade >= 1, isPlaying, fadeTimer == nil, !isLongForm,
+              repeatMode != .one, duration > fade * 2 + 2 else { return }
+        let remaining = duration - position
+        guard remaining <= fade, remaining > 0.4, hasNextForAuto() else { return }
+        lastFadeSeconds = max(1, min(fade, remaining))
+        useCrossfadeOnce = true
+        flushListening()
+        advance(auto: true)
+        useCrossfadeOnce = false
+    }
+
+    private func beginFade(from outgoing: AVPlayer, seconds: Double) {
+        fadingOut = outgoing
+        fadingOutBase = outgoing.volume
+        let incoming = player
+        let steps = max(1, Int(seconds / 0.05))
+        var step = 0
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] t in
+            guard let self = self else { t.invalidate(); return }
+            step += 1
+            let p = min(1.0, Double(step) / Double(steps))
+            outgoing.volume = self.fadingOutBase * Float(cos(p * Double.pi / 2))
+            incoming.volume = self.baseVolume * Float(sin(p * Double.pi / 2))
+            if p >= 1 { self.finishFade() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        fadeTimer = timer
+    }
+
+    /// Süren geçişi hemen bitirir: eski oynatıcıyı durdurur, yenisini tam sese getirir.
+    private func finishFade() {
+        fadeTimer?.invalidate()
+        fadeTimer = nil
+        if let old = fadingOut {
+            old.pause()
+            old.replaceCurrentItem(with: nil)
+            old.volume = 1
+        }
+        fadingOut = nil
+        player.volume = baseVolume
+    }
+
+    /// Ses eşitleme açıksa, ölçülen seviyesi hedeften yüksek şarkıların sesini kısar.
+    private func applyVolume() {
+        var volume: Float = 1
+        if AppSettings.shared.normalizeVolume,
+           let track = currentTrack, !track.isLongForm, let db = track.loudnessDB {
+            let gain = max(-20.0, min(0.0, normalizationTarget - db))
+            volume = Float(pow(10.0, gain / 20.0))
+        }
+        baseVolume = volume
+        if fadeTimer == nil { player.volume = volume }
     }
 
     private func trackDidFinish() {
@@ -459,10 +582,14 @@ final class AudioPlayerManager: ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
     }
 
-    private func addTimeObserver() {
+    private func addTimeObservers() {
         let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            self?.timeTick(time.seconds)
+        for (index, p) in players.enumerated() {
+            let token = p.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+                guard let self = self, self.activeIndex == index else { return }
+                self.timeTick(time.seconds)
+            }
+            timeObservers.append(token)
         }
     }
 
@@ -481,6 +608,8 @@ final class AudioPlayerManager: ObservableObject {
             duration = d
             updateNowPlaying()
         }
+
+        maybeStartCrossfade(position: seconds)
 
         if Date().timeIntervalSince(lastPersist) > 10 {
             saveResume()

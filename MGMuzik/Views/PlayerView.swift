@@ -20,37 +20,20 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 22) {
-            header
-
-            if let track = track {
-                ArtworkView(track: track, cornerRadius: 22)
-                    .frame(maxWidth: 360, maxHeight: 360)
-                    .shadow(color: Color.black.opacity(0.45), radius: 24, y: 14)
-                    .scaleEffect(player.isPlaying ? 1 : 0.88)
-                    .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
-                    .padding(.horizontal, 30)
-
-                titleRow(track)
-
-                ProgressSection(progress: player.progress, duration: player.duration) { value in
-                    player.seek(to: value)
+        GeometryReader { geo in
+            Group {
+                if let track = track {
+                    if geo.size.width > geo.size.height {
+                        landscapeLayout(track, height: geo.size.height)
+                    } else {
+                        portraitLayout(track)
+                    }
+                } else {
+                    Spacer()
                 }
-                .padding(.horizontal, 28)
-
-                controls
-                    .padding(.horizontal, 12)
-
-                bottomBar
-                    .padding(.horizontal, 28)
-
-                Spacer(minLength: 0)
-            } else {
-                Spacer()
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(backgroundView)
         .sheet(item: $sheet) { item in
             sheetContent(item)
@@ -58,6 +41,63 @@ struct PlayerView: View {
         .onChange(of: player.currentTrack?.id) { id in
             if id == nil { dismiss() }
         }
+    }
+
+    private func portraitLayout(_ track: Track) -> some View {
+        VStack(spacing: 22) {
+            header
+
+            ArtworkView(track: track, cornerRadius: 22)
+                .frame(maxWidth: 360, maxHeight: 360)
+                .shadow(color: Color.black.opacity(0.45), radius: 24, y: 14)
+                .scaleEffect(player.isPlaying ? 1 : 0.88)
+                .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
+                .padding(.horizontal, 30)
+
+            titleRow(track)
+
+            ProgressSection(progress: player.progress, duration: player.duration) { value in
+                player.seek(to: value)
+            }
+            .padding(.horizontal, 28)
+
+            controls
+                .padding(.horizontal, 12)
+
+            bottomBar
+                .padding(.horizontal, 28)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 12)
+    }
+
+    /// Yatay ekran: kapak solda, kontroller sağda.
+    private func landscapeLayout(_ track: Track, height: CGFloat) -> some View {
+        let side = max(120, height - 48)
+        return HStack(spacing: 20) {
+            ArtworkView(track: track, cornerRadius: 18)
+                .frame(width: side, height: side)
+                .shadow(color: Color.black.opacity(0.45), radius: 18, y: 10)
+                .scaleEffect(player.isPlaying ? 1 : 0.9)
+                .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
+                .padding(.leading, 24)
+
+            VStack(spacing: 6) {
+                header
+                titleRow(track)
+                ProgressSection(progress: player.progress, duration: player.duration) { value in
+                    player.seek(to: value)
+                }
+                .padding(.horizontal, 28)
+                controls
+                    .padding(.horizontal, 12)
+                bottomBar
+                    .padding(.horizontal, 28)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.vertical, 8)
     }
 
     // MARK: Sayfalar

@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -9,6 +10,9 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var isImporting = false
     @Published var errorMessage: String?
+    @Published private(set) var isAnalyzing = false
+    /// Bir şarkının ses seviyesi ölçüldüğünde yayınlanır.
+    let loudnessUpdated = PassthroughSubject<Track, Never>()
 
     private struct LibraryData: Codable {
         var tracks: [Track]
@@ -232,6 +236,148 @@ final class LibraryStore: ObservableObject {
         try? FileManager.default.removeItem(at: track.artworkURL)
         tracks[index].hasArtwork = false
         ArtworkCache.remove(track)
+        save()
+    }
+
+    // MARK: - Ses seviyesi ölçümü
+
+    /// Ölçülmesi gereken (uzun kayıt olmayan) şarkı sayısı.
+    var pendingLoudnessCount: Int {
+        tracks.filter { $0.loudnessDB == nil && !$0.isLongForm }.count
+    }
+
+    /// Ölçülmemiş şarkıları arka planda tek tek ölçer.
+    func analyzeLoudnessIfNeeded() async {
+        guard !isAnalyzing else { return }
+        isAnalyzing = true
+        defer { isAnalyzing = false }
+
+        var sinceSave = 0
+        while let next = tracks.first(where: { $0.loudnessDB == nil && !$0.isLongForm }) {
+            let id = next.id
+            let url = next.fileURL
+            let measured = await Task.detached(priority: .utility) {
+                await LoudnessAnalyzer.rmsDB(url: url)
+            }.value
+            guard let index = tracks.firstIndex(where: { $0.id == id }) else { continue }
+            // Ölçülemeyen dosyaya tekrar tekrar denememek için nötr bir değer yazılır.
+            tracks[index].loudnessDB = measured ?? -18
+            loudnessUpdated.send(tracks[index])
+            sinceSave += 1
+            if sinceSave >= 5 {
+                save()
+                sinceSave = 0
+            }
+        }
+        if sinceSave > 0 { save() }
+    }
+
+    // MARK: - Çift kopya bulma
+
+    private nonisolated static func normalizedKey(_ text: String) -> String {
+        var t = text.lowercased()
+        if let range = t.range(of: "\\s*\\(\\d+\\)\\s*$", options: .regularExpression) {
+            t.removeSubrange(range)
+        }
+        t = t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        return String(t.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
+    private func fileSize(_ track: Track) -> Int {
+        (try? track.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    }
+
+    /// Aynı şarkı olma ihtimali yüksek grupları döndürür.
+    func findDuplicates() -> [[Track]] {
+        var groups: [[Track]] = []
+        var used = Set<UUID>()
+
+        func flush(_ cluster: [Track]) {
+            guard cluster.count > 1 else { return }
+            groups.append(cluster)
+            for t in cluster { used.insert(t.id) }
+        }
+
+        // 1) Aynı başlık + sanatçı, süre farkı en fazla 3 sn
+        let byName = Dictionary(grouping: tracks) {
+            Self.normalizedKey($0.title) + "|" + Self.normalizedKey($0.artist)
+        }
+        for (_, list) in byName where list.count > 1 {
+            var cluster: [Track] = []
+            for t in list.sorted(by: { $0.duration < $1.duration }) {
+                if let last = cluster.last, abs(t.duration - last.duration) > 3 {
+                    flush(cluster)
+                    cluster = []
+                }
+                cluster.append(t)
+            }
+            flush(cluster)
+        }
+
+        // 2) Dosya boyutu ve süresi aynı olanlar (adı farklı olsa bile)
+        let rest = tracks.filter { !used.contains($0.id) }
+        let bySize = Dictionary(grouping: rest) { "\(fileSize($0))|\(Int($0.duration.rounded()))" }
+        for (key, list) in bySize where list.count > 1 && !key.hasPrefix("0|") {
+            flush(list)
+        }
+
+        return groups.sorted {
+            ($0.first?.title ?? "").localizedCaseInsensitiveCompare($1.first?.title ?? "") == .orderedAscending
+        }
+    }
+
+    /// Korunması en uygun kopya: kapaklı, büyük dosyalı, eski olan.
+    func suggestedKeeper(in group: [Track]) -> Track? {
+        group.max { a, b in
+            func score(_ t: Track) -> Double {
+                var v = Double(fileSize(t)) / 1_000_000
+                if t.hasArtwork { v += 5 }
+                if t.isFavorite { v += 2 }
+                v += Double(t.playCount) * 0.1
+                return v
+            }
+            let sa = score(a), sb = score(b)
+            if sa != sb { return sa < sb }
+            return a.addedAt > b.addedAt
+        }
+    }
+
+    /// Kopyaları siler; favori, dinleme sayısı, çalma listesi ve sözleri korunan şarkıya aktarır.
+    func mergeDuplicates(keeper: Track, removing extras: [Track]) {
+        for extra in extras where extra.id != keeper.id {
+            guard let keepIndex = tracks.firstIndex(where: { $0.id == keeper.id }) else { break }
+            guard let old = tracks.first(where: { $0.id == extra.id }) else { continue }
+            tracks[keepIndex].playCount += old.playCount
+            tracks[keepIndex].listenedSeconds += old.listenedSeconds
+            if old.isFavorite { tracks[keepIndex].isFavorite = true }
+            if let date = old.lastPlayedAt {
+                if let current = tracks[keepIndex].lastPlayedAt {
+                    tracks[keepIndex].lastPlayedAt = max(current, date)
+                } else {
+                    tracks[keepIndex].lastPlayedAt = date
+                }
+            }
+            // Çalma listelerinde yerini al
+            for pi in playlists.indices {
+                guard let at = playlists[pi].trackIDs.firstIndex(of: old.id) else { continue }
+                if playlists[pi].trackIDs.contains(keeper.id) {
+                    playlists[pi].trackIDs.remove(at: at)
+                } else {
+                    playlists[pi].trackIDs[at] = keeper.id
+                }
+            }
+            // Eksik olan söz / kapak varsa aktar
+            if LyricsStore.raw(for: tracks[keepIndex]).isEmpty {
+                let text = LyricsStore.raw(for: old)
+                if !text.isEmpty { LyricsStore.store(text, trackID: keeper.id) }
+            }
+            if !tracks[keepIndex].hasArtwork, old.hasArtwork,
+               (try? FileManager.default.copyItem(at: old.artworkURL, to: tracks[keepIndex].artworkURL)) != nil {
+                tracks[keepIndex].hasArtwork = true
+                ArtworkCache.remove(tracks[keepIndex])
+            }
+            delete(old)
+        }
         save()
     }
 

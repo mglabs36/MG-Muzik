@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var scanning = false
     @State private var backupURL: URL?
     @State private var showRestorePicker = false
+    @StateObject private var bulkLyrics = BulkLyricsDownloader()
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -23,6 +24,7 @@ struct SettingsView: View {
             Form {
                 appearanceSection
                 soundSection
+                lyricsSection
                 librarySection
                 addMusicSection
                 backupSection
@@ -105,6 +107,58 @@ struct SettingsView: View {
             } label: {
                 Label("Ekolayzer", systemImage: "slider.vertical.3")
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Şarkılar Arası Yumuşak Geçiş")
+                    Spacer()
+                    Text(settings.crossfadeSeconds < 1 ? "Kapalı" : "\(Int(settings.crossfadeSeconds)) sn")
+                        .foregroundStyle(.secondary)
+                }
+                Slider(value: $settings.crossfadeSeconds, in: 0...12, step: 1)
+            }
+
+            Toggle("Ses Seviyesini Eşitle", isOn: $settings.normalizeVolume)
+            if settings.normalizeVolume {
+                let pending = library.pendingLoudnessCount
+                Text(pending > 0
+                     ? "Şarkıların ses seviyesi arka planda ölçülüyor (\(pending) kaldı). Çok yüksek kayıtlar kısılır, böylece şarkılar arasında ani ses farkı olmaz."
+                     : "Tüm şarkıların ses seviyesi ölçüldü. Çok yüksek kayıtlar kısılarak eşitlenir.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var lyricsSection: some View {
+        Section {
+            Toggle("Sözleri Otomatik İndir", isOn: $settings.autoLyrics)
+
+            if bulkLyrics.isRunning {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: Double(bulkLyrics.done), total: Double(max(1, bulkLyrics.total)))
+                    Text("\(bulkLyrics.done) / \(bulkLyrics.total) tarandı, \(bulkLyrics.found) şarkının sözü bulundu")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button("Durdur", role: .destructive) { bulkLyrics.cancel() }
+                        .buttonStyle(.borderless)
+                }
+            } else {
+                Button {
+                    bulkLyrics.start(tracks: library.tracks)
+                } label: {
+                    Label("Tüm Şarkıların Sözlerini İndir", systemImage: "arrow.down.circle")
+                }
+                if bulkLyrics.total > 0 {
+                    Text("Son işlem: \(bulkLyrics.total) şarkı tarandı, \(bulkLyrics.found) şarkının sözü bulundu.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Şarkı Sözleri")
+        } footer: {
+            Text("Sözler LRCLIB servisinden indirilir (internet gerekir). Zaman etiketli söz bulunursa şarkıyla birlikte akar. Elle eklediğin sözlerin üzerine yazılmaz.")
         }
     }
 
@@ -114,6 +168,11 @@ struct SettingsView: View {
                 StatsView()
             } label: {
                 Label("Dinleme İstatistikleri", systemImage: "chart.bar.fill")
+            }
+            NavigationLink {
+                DuplicatesView()
+            } label: {
+                Label("Çift Kopyaları Temizle", systemImage: "square.on.square")
             }
             stat("Şarkı", "\(library.tracks.count)")
             stat("Albüm", "\(library.albums.count)")

@@ -64,6 +64,20 @@ struct RootView: View {
         }
         .onReceive(player.trackStarted.receive(on: DispatchQueue.main)) { id in
             library.recordPlay(id)
+            if settings.autoLyrics, let track = library.tracks.first(where: { $0.id == id }) {
+                Task { await LyricsService.autoFetchIfNeeded(track) }
+            }
+        }
+        .onReceive(library.loudnessUpdated) { track in
+            player.refreshCurrent(track)
+        }
+        .onChange(of: library.tracks.count) { _ in
+            if settings.normalizeVolume {
+                Task { await library.analyzeLoudnessIfNeeded() }
+            }
+        }
+        .onChange(of: settings.normalizeVolume) { isOn in
+            if isOn { Task { await library.analyzeLoudnessIfNeeded() } }
         }
         .onReceive(player.listeningRecorded.receive(on: DispatchQueue.main)) { entry in
             library.addListening(entry.0, seconds: entry.1)
@@ -76,6 +90,9 @@ struct RootView: View {
         .task {
             await library.scanMusicFolder()
             player.restore(tracks: library.tracks)
+            if settings.normalizeVolume {
+                await library.analyzeLoudnessIfNeeded()
+            }
         }
     }
 }

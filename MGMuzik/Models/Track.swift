@@ -15,10 +15,12 @@ struct Track: Identifiable, Codable, Hashable {
     var lastPlayedAt: Date?
     /// Bu şarkıyı toplam kaç saniye dinlediğin.
     var listenedSeconds: Double
+    /// Ölçülen ortalama ses seviyesi (dBFS, RMS). Ses eşitleme için.
+    var loudnessDB: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, title, artist, album, fileName, duration, hasArtwork
-        case isFavorite, addedAt, playCount, lastPlayedAt, listenedSeconds
+        case isFavorite, addedAt, playCount, lastPlayedAt, listenedSeconds, loudnessDB
     }
 
     var fileURL: URL {
@@ -51,5 +53,6 @@ extension Track {
         playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
         lastPlayedAt = try c.decodeIfPresent(Date.self, forKey: .lastPlayedAt)
         listenedSeconds = try c.decodeIfPresent(Double.self, forKey: .listenedSeconds) ?? 0
+        loudnessDB = try c.decodeIfPresent(Double.self, forKey: .loudnessDB)
     }
 }

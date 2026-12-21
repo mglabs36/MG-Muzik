@@ -9,19 +9,47 @@ struct LyricsView: View {
     @State private var lyrics = Lyrics.empty
     @State private var loaded = false
     @State private var showEditor = false
+    @State private var isFetching = false
+    @State private var fetchMessage: String?
 
     var body: some View {
         NavigationStack {
             Group {
                 if lyrics.lines.isEmpty {
                     if loaded {
-                        EmptyStateView(
-                            systemImage: "quote.bubble",
-                            title: "Söz bulunamadı",
-                            message: "Şarkıyla aynı adlı bir .lrc dosyasını “MG Müzik > Music” klasörüne at ya da sözleri kendin yapıştır.",
-                            buttonTitle: "Söz Ekle",
-                            action: { showEditor = true }
-                        )
+                        VStack(spacing: 0) {
+                            EmptyStateView(
+                                systemImage: "quote.bubble",
+                                title: "Söz bulunamadı",
+                                message: "İnternetten arayabilir, şarkıyla aynı adlı bir .lrc dosyasını “MG Müzik > Music” klasörüne atabilir ya da sözleri kendin yapıştırabilirsin.",
+                                buttonTitle: "Söz Ekle",
+                                action: { showEditor = true }
+                            )
+                            VStack(spacing: 8) {
+                                Button {
+                                    Task { await downloadLyrics() }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        if isFetching {
+                                            ProgressView()
+                                        } else {
+                                            Image(systemName: "arrow.down.circle")
+                                        }
+                                        Text(isFetching ? "Aranıyor…" : "Çevrimiçi Ara")
+                                    }
+                                    .font(.headline)
+                                }
+                                .disabled(isFetching)
+                                if let message = fetchMessage {
+                                    Text(message)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal, 24)
+                                }
+                            }
+                            .padding(.bottom, 48)
+                        }
                     } else {
                         Color.clear
                     }
@@ -45,6 +73,12 @@ struct LyricsView: View {
                 lyrics = LyricsStore.load(for: track)
                 loaded = true
             }
+            .onReceive(NotificationCenter.default.publisher(for: .mgLyricsUpdated)) { note in
+                if (note.object as? UUID) == track.id {
+                    lyrics = LyricsStore.load(for: track)
+                    loaded = true
+                }
+            }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
                     lyrics = LyricsStore.load(for: track)
@@ -53,6 +87,25 @@ struct LyricsView: View {
             }
         }
         .presentationDragIndicator(.visible)
+    }
+}
+
+extension LyricsView {
+    fileprivate func downloadLyrics() async {
+        isFetching = true
+        fetchMessage = nil
+        let outcome = await LyricsService.fetchAndStore(track)
+        isFetching = false
+        switch outcome {
+        case .found:
+            lyrics = LyricsStore.load(for: track)
+            loaded = true
+            Haptics.success()
+        case .notFound:
+            fetchMessage = "Bu şarkı için çevrimiçi söz bulunamadı. Şarkı adı ve sanatçıyı düzenleyip tekrar deneyebilirsin."
+        case .failed:
+            fetchMessage = "İnternete bağlanılamadı. Bağlantını kontrol edip tekrar dene."
+        }
     }
 }
 

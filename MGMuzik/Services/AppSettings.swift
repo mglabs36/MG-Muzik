@@ -94,10 +94,28 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(playerBackground.rawValue, forKey: "mg.playerBackground") }
     }
 
+    /// Şarkılar arası yumuşak geçiş süresi (sn). 0 = kapalı.
+    @Published var crossfadeSeconds: Double {
+        didSet { UserDefaults.standard.set(crossfadeSeconds, forKey: "mg.crossfade") }
+    }
+
+    /// Şarkıların ses seviyesini eşitle.
+    @Published var normalizeVolume: Bool {
+        didSet { UserDefaults.standard.set(normalizeVolume, forKey: "mg.normalize") }
+    }
+
+    /// Çalan şarkının sözleri yoksa internetten otomatik indir.
+    @Published var autoLyrics: Bool {
+        didSet { UserDefaults.standard.set(autoLyrics, forKey: "mg.autoLyrics") }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         accent = AccentChoice(rawValue: defaults.string(forKey: "mg.accent") ?? "") ?? .violet
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "mg.appearance") ?? "") ?? .system
         playerBackground = PlayerBackgroundStyle(rawValue: defaults.string(forKey: "mg.playerBackground") ?? "") ?? .artwork
+        crossfadeSeconds = (defaults.object(forKey: "mg.crossfade") as? Double) ?? 4
+        normalizeVolume = (defaults.object(forKey: "mg.normalize") as? Bool) ?? true
+        autoLyrics = (defaults.object(forKey: "mg.autoLyrics") as? Bool) ?? true
     }
 }
