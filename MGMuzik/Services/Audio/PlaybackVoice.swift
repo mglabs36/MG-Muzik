@@ -260,17 +260,18 @@ final class StreamVoice: PlaybackVoice {
 enum VoiceLoader {
     enum Source {
         case engine(AVAudioFile)
-        case stream(duration: Double, dolby: Bool)
+        case stream(url: URL, duration: Double, dolby: Bool)
     }
 
     /// Dosyayı arka planda açar ve hangi yolla çalınacağına karar verir.
-    static func open(_ url: URL, duration: Double) async -> Source {
+    static func open(_ original: URL, duration: Double) async -> Source {
         await Task.detached(priority: .userInitiated) {
+            let url = AudioAlias.url(for: original)
             let dolby = await isDolby(url)
             if !dolby, let file = try? AVAudioFile(forReading: url), file.length > 0, file.processingFormat.channelCount <= 2 {
                 return Source.engine(file)
             }
-            return Source.stream(duration: duration, dolby: dolby)
+            return Source.stream(url: url, duration: duration, dolby: dolby)
         }.value
     }
 

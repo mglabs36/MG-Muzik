@@ -476,8 +476,8 @@ final class AudioPlayerManager: ObservableObject {
         switch source {
         case .engine(let file):
             made = EngineVoice(graph: graph, file: file, start: start, end: end)
-        case .stream(let seconds, let dolby):
-            made = StreamVoice(url: track.fileURL, duration: seconds, isDolby: dolby, mode: settings.dolby, start: start)
+        case .stream(let url, let seconds, let dolby):
+            made = StreamVoice(url: url, duration: seconds, isDolby: dolby, mode: settings.dolby, start: start)
         }
         made?.setGain(gain(for: track))
         made?.setRate(Double(playbackRate))

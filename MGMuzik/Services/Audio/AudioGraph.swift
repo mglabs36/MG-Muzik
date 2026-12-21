@@ -9,6 +9,7 @@ final class Deck {
     let eq = AVAudioUnitEQ(numberOfBands: 1)
     let mixer = AVAudioMixerNode()
     weak var owner: EngineVoice?
+    var format: AVAudioFormat?
 
     init() {
         let band = eq.bands[0]
@@ -62,6 +63,10 @@ final class AudioGraph {
 
     /// Güverteyi dosyanın kendi biçimine göre bağlar; örnekleme hızı dönüşümünü güverte karıştırıcısı yapar.
     func connect(_ deck: Deck, format: AVAudioFormat) {
+        if let old = deck.format, old == format { return }
+        deck.format = format
+        // Zincir önce tamamen ayrılır; yarısı eski yarısı yeni biçimde kalırsa motor hata verir.
+        for node in [deck.eq, deck.pitch, deck.player] as [AVAudioNode] { engine.disconnectNodeOutput(node) }
         engine.connect(deck.player, to: deck.pitch, format: format)
         engine.connect(deck.pitch, to: deck.eq, format: format)
         engine.connect(deck.eq, to: deck.mixer, format: format)

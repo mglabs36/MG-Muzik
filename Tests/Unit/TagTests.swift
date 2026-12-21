@@ -12,7 +12,7 @@ final class TagTests: XCTestCase {
     }
 
     private func samples(_ url: URL) throws -> (Int64, [Float]) {
-        let file = try AVAudioFile(forReading: url)
+        let file = try AVAudioFile(forReading: AudioAlias.url(for: url))
         let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
         try file.read(into: buffer)
         return (file.length, Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))))
@@ -41,7 +41,7 @@ final class TagTests: XCTestCase {
             XCTAssertEqual(before.1, after.1, name)
 
             // Başka uygulamaların kullandığı sistem okuyucusu da aynı başlığı görmeli.
-            let items = try await AVURLAsset(url: url).load(.commonMetadata)
+            let items = try await AVURLAsset(url: AudioAlias.url(for: url)).load(.commonMetadata)
             var title: String?
             for item in items where item.commonKey == .commonKeyTitle { title = try await item.load(.stringValue) }
             print("MGLOG sistem başlığı", name, title ?? "-")

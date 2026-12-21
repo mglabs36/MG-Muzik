@@ -21,6 +21,7 @@ final class AppModel {
     private var started = false
 
     private init() {
+        AudioAlias.cleanUp()
         let library = library, player = player, analysis = analysis, history = history
         player.resolve = { library.track($0) }
         player.analysis = { analysis.results[$0] }

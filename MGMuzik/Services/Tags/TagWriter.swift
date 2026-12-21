@@ -34,7 +34,8 @@ enum TagWriter {
         }
     }
 
-    private static func probe(_ url: URL) async -> (playable: Bool, seconds: Double) {
+    private static func probe(_ original: URL) async -> (playable: Bool, seconds: Double) {
+        let url = AudioAlias.url(for: original)
         if let file = try? AVAudioFile(forReading: url), file.length > 0 {
             return (true, Double(file.length) / file.processingFormat.sampleRate)
         }

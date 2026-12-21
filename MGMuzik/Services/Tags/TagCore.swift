@@ -58,6 +58,33 @@ enum AudioContainer: Equatable {
     }
 }
 
+/// Sistem çözücüleri dosyayı uzantısına göre açar. İçeriği uzantısıyla tutmayan dosyalar için
+/// doğru uzantılı, yer kaplamayan bir bağlantı (hard link) üretir.
+enum AudioAlias {
+    static func url(for url: URL) -> URL {
+        let wanted: String
+        let ext = url.pathExtension.lowercased()
+        switch AudioContainer.detect(url) {
+        case .mp4: if ["m4a", "m4b", "mp4", "m4r", "3gp", "3g2", "alac"].contains(ext) { return url }; wanted = "m4a"
+        case .flac: if ext == "flac" { return url }; wanted = "flac"
+        case .wav: if ["wav", "wave"].contains(ext) { return url }; wanted = "wav"
+        case .aiff: if ["aif", "aiff", "aifc"].contains(ext) { return url }; wanted = "aiff"
+        case .id3: if ["mp3", "mp2", "aac", "adts"].contains(ext) { return url }; wanted = "mp3"
+        case .unsupported: return url
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("alias", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let link = folder.appendingPathComponent(UUID().uuidString + "." + wanted)
+        do { try FileManager.default.linkItem(at: url, to: link) } catch { return url }
+        return link
+    }
+
+    /// Açılışta önceki çalıştırmadan kalan bağlantıları temizler.
+    static func cleanUp() {
+        try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("alias"))
+    }
+}
+
 enum TagIO {
     static func canWrite(_ url: URL) -> Bool {
         AudioContainer.detect(url) != .unsupported

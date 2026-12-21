@@ -584,7 +584,7 @@ final class LibraryStore: ObservableObject {
 
     private func makeTrack(fileName: String) async -> Track? {
         let url = Storage.musicDirectory.appendingPathComponent(fileName)
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset(url: AudioAlias.url(for: url))
 
         if let playable = try? await asset.load(.isPlayable), !playable { return nil }
 

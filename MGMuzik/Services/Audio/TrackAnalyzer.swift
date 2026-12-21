@@ -14,7 +14,7 @@ enum TrackAnalyzer {
     // MARK: Çözme
 
     private static func decode(_ url: URL) async -> [Float]? {
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset(url: AudioAlias.url(for: url))
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let reader = try? AVAssetReader(asset: asset) else { return nil }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
