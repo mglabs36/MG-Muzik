@@ -142,6 +142,25 @@ final class AudioTests: XCTestCase {
         XCTAssertLessThan(hole, 0.004)
     }
 
+    func testDolbyUsesSystemPlayer() async throws {
+        let bundle = Bundle(for: Self.self)
+        let source = try XCTUnwrap(bundle.url(forResource: "Fixtures/dolby.mp4", withExtension: nil))
+        Storage.prepare()
+        let url = Storage.musicDirectory.appendingPathComponent("dolby.mp4")
+        try? FileManager.default.removeItem(at: url)
+        try FileManager.default.copyItem(at: source, to: url)
+        var track = try makeTrack("yedek.wav", [Float](repeating: 0, count: 4410))
+        track.fileName = "dolby.mp4"
+        track.duration = 6
+        let player = AudioPlayerManager()
+        player.play(track, in: [track])
+        let ok = await wait(8) { player.progress.time > 0.5 }
+        print("MGLOG dolby", player.isDolby, player.progress.time)
+        XCTAssertTrue(player.isDolby)
+        XCTAssertTrue(ok)
+        player.stop()
+    }
+
     func testRecommenderShuffle() {
         func t(_ i: Int) -> Track {
             Track(id: UUID(), title: "\(i)", artist: "S\(i % 7)", album: "A", fileName: "\(i)", duration: 200, hasArtwork: false, isFavorite: i % 5 == 0,

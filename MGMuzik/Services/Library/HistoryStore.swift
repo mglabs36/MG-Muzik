@@ -11,7 +11,7 @@ struct HistoryEntry: Codable, Equatable {
 @MainActor
 final class HistoryStore: ObservableObject {
     @Published private(set) var entries: [HistoryEntry] = []
-    private static var file: URL { Storage.appSupport.appendingPathComponent("history.json") }
+    nonisolated private static var file: URL { Storage.appSupport.appendingPathComponent("history.json") }
 
     init(entries: [HistoryEntry]? = nil) {
         if let entries { self.entries = entries; return }

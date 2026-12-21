@@ -10,7 +10,7 @@ final class AnalysisStore: ObservableObject {
 
     private var failed = Set<UUID>()
     private var priority: UUID?
-    private static var file: URL { Storage.appSupport.appendingPathComponent("analysis.json") }
+    nonisolated private static var file: URL { Storage.appSupport.appendingPathComponent("analysis.json") }
 
     init() {
         guard let data = try? Data(contentsOf: Self.file),
