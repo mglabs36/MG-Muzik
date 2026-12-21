@@ -27,24 +27,37 @@ final class ScreenTests: XCTestCase {
         shot("02-sarkilar-mini-oynatici")
 
         // Mini oynatıcıda sola kaydırınca sonraki şarkı
-        let mini = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Gece Treni' AND label CONTAINS 'Bilinmeyen'")).allElementsBoundByIndex.last!
+        let mini = app.descendants(matching: .any)["mini-oynatici"].firstMatch
+        mini.swipeLeft()
+        sleep(1)
+        XCTAssertTrue(mini.label.contains("Sahil Yolu"), mini.label)
+        mini.swipeRight()
+        sleep(1)
+        XCTAssertTrue(mini.label.contains("Gece Treni"), mini.label)
         mini.swipeLeft()
         sleep(1)
         shot("03-mini-kaydirma")
-        let next = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sahil Yolu'")).allElementsBoundByIndex.last!
-        XCTAssertTrue(next.exists)
 
         // Mini çubuktan sarma
         let bar = app.otherElements["Şarkı konumu"].firstMatch
         XCTAssertTrue(bar.exists)
-        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         sleep(1)
         print("MGLOG mini konum", bar.value ?? "-")
         shot("04-mini-sarma")
 
-        app.buttons["Sonraki şarkı"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: -4, dy: 0.5)).tap()
+        mini.tap()
         sleep(2)
         shot("05-oynatici")
+        // Kapağa dokununca duraklat/oynat, kaydırınca sonraki
+        let art = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Albüm kapağı'")).firstMatch
+        art.tap()
+        XCTAssertTrue(app.buttons["Oynat"].firstMatch.waitForExistence(timeout: 3), "kapak dokunma")
+        art.tap()
+        let before = art.label
+        art.swipeLeft()
+        sleep(1)
+        XCTAssertNotEqual(before, art.label, "kapak kaydırma")
         app.buttons["Sıradaki şarkılar"].tap()
         sleep(1)
         shot("06-sira")
@@ -81,8 +94,12 @@ final class ScreenTests: XCTestCase {
         sleep(1)
         shot("12-ara")
         XCUIDevice.shared.press(.home)
-        sleep(2)
+        sleep(6)
         shot("13-ana-ekran-ada")
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+        sleep(1)
+        shot("14-ada-genis")
     }
 
     /// Görsel ayarlar açıkken oynatıcı
@@ -93,10 +110,11 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Karışık Çal"].waitForExistence(timeout: 40))
         app.staticTexts["Karışık Çal"].tap()
         sleep(1)
-        app.buttons["Sonraki şarkı"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: -4, dy: 0.5)).tap()
+        app.descendants(matching: .any)["mini-oynatici"].firstMatch.tap()
         sleep(2)
-        shot("20-parcalanma-spektrum")
-        sleep(1)
-        shot("21-parcalanma-spektrum")
+        for i in 0..<5 {
+            shot("2\(i)-parcalanma-spektrum")
+            usleep(130_000)
+        }
     }
 }

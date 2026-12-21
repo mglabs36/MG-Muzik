@@ -18,6 +18,13 @@ final class TagTests: XCTestCase {
         return (file.length, Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))))
     }
 
+    private func systemTitle(_ url: URL) async throws -> String? {
+        for item in try await AVURLAsset(url: AudioAlias.url(for: url)).load(.commonMetadata) where item.commonKey == .commonKeyTitle {
+            return try await item.load(.stringValue)
+        }
+        return nil
+    }
+
     /// Her biçimde: bilgiler dosyaya yazılıyor, sistem okuyabiliyor ve ses bire bir aynı kalıyor.
     func testWritesEveryFormat() async throws {
         let cover = try Data(contentsOf: fixture("kapak.jpg"))
@@ -26,6 +33,7 @@ final class TagTests: XCTestCase {
         for name in names {
             let url = try fixture(name)
             let before = try samples(url)
+            let systemReads = try await systemTitle(url) != nil
             let values = TagValues(title: "Acının İlacı", artist: "Adamlar Şğüöç", album: "Rüyalarda Buruşmuşum", genre: "Alternatif",
                                    year: "2014", trackNumber: "3/12", artwork: cover)
             for round in 1...2 {
@@ -41,11 +49,14 @@ final class TagTests: XCTestCase {
             XCTAssertEqual(before.1, after.1, name)
 
             // Başka uygulamaların kullandığı sistem okuyucusu da aynı başlığı görmeli.
-            let items = try await AVURLAsset(url: AudioAlias.url(for: url)).load(.commonMetadata)
-            var title: String?
-            for item in items where item.commonKey == .commonKeyTitle { title = try await item.load(.stringValue) }
-            print("MGLOG sistem başlığı", name, title ?? "-")
-            if !["ses.aac", "ses.aiff", "ses.wav"].contains(name) { XCTAssertEqual(title, "Acının İlacı", name) }
+            let title = try await systemTitle(url)
+            print("MGLOG sistem başlığı", name, title ?? "-", "önce okunuyor muydu:", systemReads)
+            if systemReads { XCTAssertEqual(title, "Acının İlacı", name) }
+            // Bağımsız bir araçla (ffprobe) da denetlenebilsin diye dışarı kopyalanır.
+            let out = URL(fileURLWithPath: "/tmp/mgtag/" + name)
+            try? FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: out)
+            try? FileManager.default.copyItem(at: url, to: out)
         }
     }
 

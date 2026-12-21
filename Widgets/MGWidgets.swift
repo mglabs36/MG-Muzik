@@ -183,7 +183,7 @@ struct MusicLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Cover(color: context.state.color, side: 24)
+                Image(systemName: "music.note").foregroundStyle(Color(rgb: context.state.color))
             } compactTrailing: {
                 Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill").foregroundStyle(Color(rgb: context.state.color))
             } minimal: {

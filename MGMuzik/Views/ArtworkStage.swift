@@ -112,13 +112,16 @@ private final class LevelFollower: ObservableObject {
     private var beat = 0.0
     private var average = 0.0
     private var last = 0.0
+    private var peak = 0.0
 
     func follow(_ level: Double, at time: Double) -> (level: Double, beat: Double) {
         let dt = min(0.1, max(0, time - last))
         last = time
         average += (level - average) * min(1, dt * 1.5)
-        let hit = min(1, max(0, (level - average) * 5 + level * 0.25))
-        beat = hit > beat ? hit : max(0, beat - dt * 3.2)
+        // Şarkının kendi seviyesine göre ölçülür: kısık kayıtlarda da vuruşlar belirgin olur.
+        peak = max(level, peak - dt * 0.05)
+        let hit = level < 0.02 ? 0 : min(1, max(0.12, (level - average) / max(0.05, peak - average)))
+        beat = hit > beat ? hit : max(level < 0.02 ? 0 : 0.12, beat - dt * 2.2)
         return (level, beat)
     }
 }
@@ -140,12 +143,12 @@ private struct ShatteredArtwork: View {
                     let seed = Double(row * 31 + column * 17)
                     let dx = Double(column) - Double(grid - 1) / 2, dy = Double(row) - Double(grid - 1) / 2
                     // Dıştaki parçalar daha çok uçar, her parça kendi yönünde hafifçe salınır.
-                    let push = amount * (0.5 + 0.5 * sin(seed)) * Double(tile) * 0.28
+                    let push = amount * (0.5 + 0.5 * sin(seed)) * Double(tile) * 0.42
                     var piece = context
                     piece.translateBy(x: dx * push + sin(time * 1.7 + seed) * amount * 3, y: dy * push + cos(time * 1.4 + seed) * amount * 3)
                     let rect = CGRect(x: full.minX + CGFloat(column) * tile, y: full.minY + CGFloat(row) * tile, width: tile, height: tile)
                     piece.translateBy(x: rect.midX, y: rect.midY)
-                    piece.rotate(by: .degrees(sin(seed * 2 + time) * amount * 9))
+                    piece.rotate(by: .degrees(sin(seed * 2 + time) * amount * 14))
                     piece.translateBy(x: -rect.midX, y: -rect.midY)
                     piece.clip(to: Path(rect.insetBy(dx: amount > 0.02 ? 0.4 : -0.3, dy: amount > 0.02 ? 0.4 : -0.3)))
                     piece.draw(art, in: full)

@@ -75,6 +75,7 @@ jobs:
                           subprocess.run(['sips', '-s', 'format', 'jpeg', '-Z', '1100', root + a['exportedFileName'], '--out', name], stdout=subprocess.DEVNULL)
           PY
           for f in $(ls -t ~/Library/Logs/DiagnosticReports/MGMuzik*.ips 2>/dev/null | head -4); do tail -n +2 "$f" > "$(basename "$f").json"; done
+          cp -R /tmp/mgtag . 2>/dev/null || true
           cp "$GITHUB_WORKSPACE"/*.log . || true
           tail -c 400000 unit.log > u.log; mv u.log unit.log; tail -c 400000 ui.log > u.log; mv u.log ui.log
           git add -A && git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm "test" --allow-empty

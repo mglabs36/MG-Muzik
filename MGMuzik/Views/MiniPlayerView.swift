@@ -43,7 +43,7 @@ struct MiniPlayerView: View {
                             Text(scrubTime.map { "\($0.clockString) / \(player.duration.clockString)" } ?? track.artist)
                                 .font(.caption)
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color(.secondaryLabel))
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)
@@ -51,6 +51,7 @@ struct MiniPlayerView: View {
                     .modifier(SwipeToSkip())
                     .onTapGesture { ui.showPlayer = true }
                     .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("mini-oynatici")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Oynatıcıyı açar. Kaydırınca şarkı değişir.")
 
