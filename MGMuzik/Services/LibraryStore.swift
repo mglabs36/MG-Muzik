@@ -283,7 +283,7 @@ final class LibraryStore: ObservableObject {
         return String(t.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
 
-    private func fileSize(_ track: Track) -> Int {
+    private nonisolated func fileSize(_ track: Track) -> Int {
         (try? track.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
 
