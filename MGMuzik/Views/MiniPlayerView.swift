@@ -5,7 +5,10 @@ struct MiniPlayerInset: ViewModifier {
     @EnvironmentObject private var player: AudioPlayerManager
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
+        content
+            // Güvenli alan gezinme yığınının içine geçmediğinden son satırlar oynatıcının altında kalmasın.
+            .contentMargins(.bottom, player.currentTrack == nil ? 0 : 80, for: .scrollContent)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
             if player.currentTrack != nil {
                 MiniPlayerView()
             }

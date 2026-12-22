@@ -79,12 +79,13 @@ final class ScreenTests: XCTestCase {
         sleep(1)
         shot("09-gecisler")
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.swipeUp(velocity: .slow)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ekolayzer'")).firstMatch.tap()
         sleep(1)
         shot("10-ekolayzer")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let about = app.staticTexts["Hakkında"].firstMatch
-        for _ in 0..<15 where !(about.exists && about.isHittable) { app.swipeUp(velocity: .fast) }
+        for _ in 0..<15 where !(about.exists && about.frame.height > 0 && about.frame.maxY < 780) { app.swipeUp(velocity: .fast) }
         about.tap()
         sleep(1)
         shot("11-hakkinda")
@@ -148,7 +149,7 @@ final class ScreenTests: XCTestCase {
         shot("35-wifi")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let about = app.staticTexts["Hakkında"].firstMatch
-        for _ in 0..<15 where !(about.exists && about.isHittable) { app.swipeUp(velocity: .fast) }
+        for _ in 0..<15 where !(about.exists && about.frame.height > 0 && about.frame.maxY < 780) { app.swipeUp(velocity: .fast) }
         about.tap()
         sleep(1)
         shot("36-hakkinda")
