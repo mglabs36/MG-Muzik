@@ -294,7 +294,13 @@ private struct NowPlayingWidgetView: View {
             if isPreview {
                 icon(state.track?.isFavorite == true ? "heart.fill" : "heart", 20)
             } else {
-                Toggle(isOn: state.track?.isFavorite ?? false, intent: QuickCommandIntent(.favorite)) { Text("Beğen") }
+                Group {
+                    if state.isPlaying {
+                        Toggle(isOn: state.track?.isFavorite ?? false, intent: QuickCommandIntent(.favorite)) { Text("Beğen") }
+                    } else {
+                        Toggle(isOn: state.track?.isFavorite ?? false, intent: FavoriteTrackIntent()) { Text("Beğen") }
+                    }
+                }
                     .toggleStyle(IconToggle(on: "heart.fill", off: "heart"))
                     .accessibilityLabel("Beğen")
             }

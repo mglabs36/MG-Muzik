@@ -173,6 +173,12 @@ final class FeatureTests: XCTestCase {
         XCTAssertFalse(SharedStore.load().isPlaying)
         times.append(await press(.toggle))
         XCTAssertTrue(SharedStore.load().isPlaying)
+        // Widget sürecinden gelen sinyal de aynı işi yapar ve yanıtlanır.
+        let answer = QuickSignal.answer
+        QuickSignal.send(.pause)
+        for _ in 0..<100 where QuickSignal.answer == answer { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNotEqual(QuickSignal.answer, answer)
+        XCTAssertFalse(SharedStore.load().isPlaying)
         print("MGLOG widget düğmesi (ms)", times.map { Int($0) })
         app.player.stop()
         for song in songs { app.library.delete(song) }
