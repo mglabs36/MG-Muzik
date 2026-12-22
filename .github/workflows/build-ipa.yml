@@ -84,11 +84,17 @@ jobs:
           name: MG-Muzik-ipa
           path: build/MG-Muzik.ipa
 
+      # SideStore bu dosyayı okuyup yeni sürümü kendiliğinden gösterir.
+      - name: SideStore kaynağını oluştur
+        run: python3 scripts/make_source.py "$SURUM" "${{ github.run_number }}" build/MG-Muzik.ipa build/apps.json
+
       - name: Release olarak yayınla
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: MG Müzik ${{ env.SURUM }}
           body: "SideStore ile yüklemek için MG-Muzik.ipa dosyasını indir."
-          files: build/MG-Muzik.ipa
+          files: |
+            build/MG-Muzik.ipa
+            build/apps.json
           make_latest: true

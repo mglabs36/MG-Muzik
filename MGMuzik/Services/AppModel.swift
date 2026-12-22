@@ -11,6 +11,7 @@ final class AppModel {
     let analysis = AnalysisStore()
     let history = HistoryStore()
     let search = SearchIndex()
+    let smartLists = SmartPlaylistStore()
     let bulkLyrics = BulkLyricsDownloader()
     let lyricsEmbedder = LyricsEmbedder()
     let tagFixer = TagFixer()

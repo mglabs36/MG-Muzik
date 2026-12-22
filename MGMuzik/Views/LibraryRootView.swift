@@ -32,6 +32,11 @@ struct LibraryRootView: View {
                         }
                     }
                     NavigationLink {
+                        FolderView()
+                    } label: {
+                        row("Klasörler", icon: "folder.fill", count: library.folder("").folders.count)
+                    }
+                    NavigationLink {
                         SongsView(scope: .favorites)
                     } label: {
                         row("Favoriler", icon: "heart.fill", count: library.favorites.count)

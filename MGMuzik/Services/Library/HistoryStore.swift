@@ -22,7 +22,20 @@ final class HistoryStore: ObservableObject {
 
     func record(_ event: PlayEvent) {
         entries.append(HistoryEntry(id: event.id, date: Date(), seconds: event.seconds, completed: event.completed))
-        if entries.count > 6000 { entries.removeFirst(entries.count - 5000) }
+        write()
+    }
+
+    /// Yedekten gelen kayıtları, tekrarları atarak ekler.
+    func merge(_ other: [HistoryEntry]) {
+        guard !other.isEmpty else { return }
+        var seen = Set<String>()
+        entries = (entries + other).filter { seen.insert("\($0.id)\(Int($0.date.timeIntervalSince1970))").inserted }.sorted { $0.date < $1.date }
+        write()
+    }
+
+    private func write() {
+        // Yıl özeti için bütün yıl saklanabilsin.
+        if entries.count > 45000 { entries.removeFirst(entries.count - 40000) }
         let copy = entries
         DispatchQueue.global(qos: .utility).async {
             if let data = try? JSONEncoder().encode(copy) { try? data.write(to: Self.file, options: .atomic) }

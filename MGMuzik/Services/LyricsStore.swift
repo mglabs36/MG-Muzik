@@ -50,7 +50,12 @@ enum LyricsStore {
     static func load(for track: Track) -> Lyrics {
         let text = raw(for: track)
         if text.isEmpty { return .empty }
-        return parse(text)
+        var lyrics = parse(text)
+        let offset = LyricOffsets.value(track.id)
+        if lyrics.isSynced, offset != 0 {
+            lyrics.lines = lyrics.lines.map { LyricLine(id: $0.id, time: $0.time.map { max(0, $0 + offset) }, text: $0.text) }
+        }
+        return lyrics
     }
 
     /// Kullanıcının yazdığı veya yapıştırdığı sözleri kaydeder (boşsa siler).

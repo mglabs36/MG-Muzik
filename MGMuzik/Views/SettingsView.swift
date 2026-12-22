@@ -15,6 +15,7 @@ struct SettingsView: View {
     @State private var scanning = false
     @State private var backupURL: URL?
     @State private var showRestorePicker = false
+    @State private var backupBusy = false
 
     var body: some View {
         NavigationStack {
@@ -36,7 +37,13 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Bitti") { dismiss() } } }
             .task { storageBytes = library.storageUsed() }
             .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-                if case .success(let urls) = result, let url = urls.first { library.restoreBackup(from: url) }
+                if case .success(let urls) = result, let url = urls.first {
+                    backupBusy = true
+                    Task {
+                        await BackupService.restore(AppModel.shared, from: url)
+                        backupBusy = false
+                    }
+                }
             }
         }
     }
@@ -208,6 +215,8 @@ struct SettingsView: View {
                 Label("Dosyalardan Seç", systemImage: "folder.badge.plus")
             }
 
+            NavigationLink { WiFiTransferView() } label: { Label("Bilgisayardan Wi-Fi ile Aktar", systemImage: "wifi") }
+
             Button {
                 scanning = true
                 Task {
@@ -227,7 +236,7 @@ struct SettingsView: View {
             }
             .disabled(scanning)
 
-            Text("Dosyalar uygulamasında “Bu iPhone'da > MG Müzik > Music” klasörüne attığın şarkılar ve aynı adlı .lrc söz dosyaları uygulama açılınca otomatik eklenir. Desteklenen biçimler: MP3, M4A, M4B, AAC, WAV, AIFF, FLAC, ALAC, CAF, AC3, AMR ve daha fazlası.")
+            Text("Dosyalar uygulamasında “Bu iPhone'da > MG Müzik > Music” klasörüne (veya içindeki klasörlere) attığın şarkılar ve aynı adlı .lrc söz dosyaları uygulama açılınca otomatik eklenir. Desteklenen biçimler: MP3, M4A, M4B, AAC, WAV, AIFF, FLAC, ALAC, CAF, AC3, AMR ve daha fazlası.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -236,26 +245,30 @@ struct SettingsView: View {
     private var backupSection: some View {
         Section {
             Button {
-                backupURL = library.makeBackupFile()
+                backupBusy = true
+                Task {
+                    do { backupURL = try await BackupService.make(AppModel.shared) } catch { library.errorMessage = "Yedek oluşturulamadı." }
+                    backupBusy = false
+                }
             } label: {
-                Label("Yedek Oluştur", systemImage: "externaldrive.badge.plus")
-            }
-
-            if let url = backupURL {
-                ShareLink(item: url) {
-                    Label("Yedeği Paylaş veya Dosyalara Kaydet", systemImage: "square.and.arrow.up")
+                HStack {
+                    Label("Yedek Oluştur", systemImage: "externaldrive.badge.plus")
+                    if backupBusy { Spacer(); ProgressView() }
                 }
             }
+            .disabled(backupBusy)
 
-            Button {
-                showRestorePicker = true
-            } label: {
-                Label("Yedekten Geri Yükle", systemImage: "arrow.counterclockwise")
+            if let url = backupURL {
+                ShareLink(item: url) { Label("Yedeği Paylaş veya Dosyalara Kaydet", systemImage: "square.and.arrow.up") }
             }
+
+            Button { showRestorePicker = true } label: { Label("Yedekten Geri Yükle", systemImage: "arrow.counterclockwise") }
+                .disabled(backupBusy)
+            if let message = library.errorMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
         } header: {
             Text("Yedekleme")
         } footer: {
-            Text("Yedek; favorileri, çalma listelerini, düzenlenen bilgileri ve dinleme istatistiklerini içerir. Müzik dosyaları yedeğe dahil değildir. Geri yüklerken şarkılar dosya adına göre eşleşir.")
+            Text("Yedek; favorileri, listeleri ve kapaklarını, akıllı listeleri, düzenlenen bilgileri, sözleri ve zamanlama ayarlarını, dosyada gömülü olmayan kapakları, şarkıya özel ekolayzerleri ve dinleme geçmişini içerir. Müzik dosyaları dahil değildir: yeni telefonda önce şarkıları ekle, sonra yedeği yükle.")
         }
     }
 
@@ -343,6 +356,17 @@ struct DolbyView: View {
 // MARK: - Hakkında
 
 struct AboutView: View {
+    static let source = "https://github.com/mglabs36/MG-Muzik/releases/download/latest/apps.json"
+    static var sideStoreLink: URL {
+        var parts = URLComponents()
+        parts.scheme = "sidestore"
+        parts.host = "source"
+        parts.queryItems = [URLQueryItem(name: "url", value: source)]
+        return parts.url!
+    }
+
+    @State private var copied = false
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
@@ -369,6 +393,14 @@ struct AboutView: View {
             }
             Section("Geliştirici") {
                 Text("MGLabs by Mahsun").font(.headline)
+            }
+            Section {
+                Link(destination: Self.sideStoreLink) { Label("SideStore'a Kaynak Olarak Ekle", systemImage: "plus.app") }
+                Button { UIPasteboard.general.string = Self.source; copied = true } label: {
+                    Label(copied ? "Kopyalandı" : "Kaynak Adresini Kopyala", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+            } header: { Text("Güncellemeler") } footer: {
+                Text("Bir kez ekledikten sonra yeni sürümler SideStore'da görünür; IPA indirmen gerekmez.")
             }
             Section("Kullanılan Açık Kaynaklar") {
                 Text("Şarkı sözleri: LRCLIB, LRCMux, lyrics.ovh\nŞarkı bilgileri: MusicBrainz, Cover Art Archive, iTunes Arama")

@@ -3,6 +3,9 @@ name: Test
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   test:
     runs-on: macos-latest
@@ -47,9 +50,31 @@ jobs:
           xcrun simctl uninstall "$SIM" com.mgmuzik.app || true
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/MGMuzik.app
           DATA=$(xcrun simctl get_app_container "$SIM" com.mgmuzik.app data)
-          mkdir -p "$DATA/Documents/Music"; cp songs/* "$DATA/Documents/Music/"
+          mkdir -p "$DATA/Documents/Music/Yol Müzikleri"; mv songs/Uzun* "$DATA/Documents/Music/Yol Müzikleri/"; cp songs/* "$DATA/Documents/Music/"
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
             -destination "id=$SIM" -only-testing:MGUITests -resultBundlePath ui.xcresult > ui.log 2>&1 || CODE=$?
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" ui.log | head -80
           mkdir -p shots; xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
           exit ${CODE:-0}
+
+      # Görüntüler geçici "test-ekranlari" dalına konur.
+      - name: Görüntüleri yayınla
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p /tmp/e && cd /tmp/e && git init -q && git checkout -q -b test-ekranlari
+          python3 - <<'PY'
+          import json, os, subprocess
+          root = os.environ['GITHUB_WORKSPACE'] + '/shots/'
+          if os.path.exists(root + 'manifest.json'):
+              for t in json.load(open(root + 'manifest.json')):
+                  for a in t['attachments']:
+                      if a['exportedFileName'].endswith(('png', 'jpg', 'heic')):
+                          name = a['suggestedHumanReadableName'].split('_')[0] + '.jpg'
+                          subprocess.run(['sips', '-s', 'format', 'jpeg', '-Z', '1100', root + a['exportedFileName'], '--out', name], stdout=subprocess.DEVNULL)
+          PY
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/MGMuzik*.ips 2>/dev/null | head -4); do tail -n +2 "$f" > "$(basename "$f").json"; done
+          cp -R /tmp/mgtag . 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE"/*.log . || true
+          tail -c 400000 unit.log > u.log; mv u.log unit.log; tail -c 400000 ui.log > u.log; mv u.log ui.log
+          git add -A && git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm "test" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" test-ekranlari

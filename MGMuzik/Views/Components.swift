@@ -172,11 +172,19 @@ struct CollectionHeader: View {
     let artworkTrack: Track?
     let tracks: [Track]
     var systemImage: String = "music.note"
+    var cover: UIImage? = nil
 
     var body: some View {
         VStack(spacing: 14) {
-            ArtworkView(track: artworkTrack, cornerRadius: 16, systemImage: systemImage)
+            Group {
+                if let cover {
+                    Image(uiImage: cover).resizable().scaledToFill()
+                } else {
+                    ArtworkView(track: artworkTrack, cornerRadius: 16, systemImage: systemImage)
+                }
+            }
                 .frame(width: 190, height: 190)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: Color.black.opacity(0.25), radius: 14, y: 6)
 
             VStack(spacing: 2) {

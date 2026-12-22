@@ -44,6 +44,7 @@ enum LyricsService {
         let (found, problem) = await fetch(track)
         guard let found else { return problem ? .failed : .notFound }
         LyricsStore.store(found.text, trackID: track.id)
+        LyricOffsets.set(0, for: track.id)
         await MainActor.run {
             NotificationCenter.default.post(name: .mgLyricsUpdated, object: track.id)
         }
@@ -232,11 +233,11 @@ final class LyricsEmbedder: ObservableObject {
     }
 
     /// Dosyaya yazılacak metin.
-    nonisolated static func embeddedText(_ raw: String) -> String {
+    nonisolated static func embeddedText(_ raw: String, offset: Double = 0) -> String {
         let lyrics = LyricsStore.parse(raw)
         guard lyrics.isSynced else { return plainText(raw) }
         return lyrics.lines.map { line in
-            let hundredths = Int(((line.time ?? 0) * 100).rounded())
+            let hundredths = Int((max(0, (line.time ?? 0) + offset) * 100).rounded())
             let stamp = String(format: "[%02d:%02d.%02d]", hundredths / 6000, hundredths / 100 % 60, hundredths % 100)
             return stamp + line.text.replacingOccurrences(of: "<\\d+:\\d+(\\.\\d+)?>", with: "", options: .regularExpression)
         }.joined(separator: "\n")
@@ -246,7 +247,7 @@ final class LyricsEmbedder: ObservableObject {
     nonisolated static func embed(_ track: Track, allowRemoval: Bool = false) async -> Outcome {
         let url = track.fileURL
         let raw = LyricsStore.raw(for: track)
-        let text = plainText(raw).isEmpty ? "" : embeddedText(raw)
+        let text = plainText(raw).isEmpty ? "" : embeddedText(raw, offset: LyricOffsets.value(track.id))
         if text.isEmpty, !allowRemoval { return .noLyrics }
         let existing = await Task.detached(priority: .utility) { TagIO.read(url)?.lyrics ?? "" }.value
         if existing == text { return .already }

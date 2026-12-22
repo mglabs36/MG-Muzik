@@ -102,6 +102,69 @@ final class ScreenTests: XCTestCase {
         shot("14-ada-genis")
     }
 
+    func testNewScreens() {
+        app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Karışık Çal"].waitForExistence(timeout: 40))
+        app.tabBars.buttons["Kitaplık"].tap()
+        app.staticTexts["Klasörler"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Yol Müzikleri"].waitForExistence(timeout: 10))
+        shot("30-klasorler")
+        app.staticTexts["Yol Müzikleri"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Uzun Yol"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Şarkılar"].firstMatch.tap()
+        app.buttons["Seç"].firstMatch.tap()
+        app.buttons["Tümünü Seç"].tap()
+        shot("31-secim")
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Şarkıyı Düzenle'")).firstMatch.tap()
+        app.switches["Albüm"].firstMatch.switches.firstMatch.tap()
+        sleep(1)
+        shot("32-toplu-duzenle")
+        app.buttons["İptal"].firstMatch.tap()
+        app.buttons["Bitti"].firstMatch.tap()
+
+        app.tabBars.buttons["Listeler"].tap()
+        app.buttons["Yeni çalma listesi"].firstMatch.tap()
+        app.buttons["Yeni Akıllı Liste"].tap()
+        let name = app.textFields["Liste adı"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Unutulanlar")
+        app.buttons["Kural Ekle"].tap()
+        sleep(1)
+        shot("33-akilli-liste")
+        app.buttons["Kaydet"].tap()
+        XCTAssertTrue(app.staticTexts["Unutulanlar"].waitForExistence(timeout: 5))
+        shot("34-listeler")
+
+        app.tabBars.buttons["Ana Sayfa"].tap()
+        app.staticTexts["Karışık Çal"].firstMatch.tap()
+        sleep(3)
+        app.buttons["Ayarlar"].firstMatch.tap()
+        sleep(1)
+        let wifi = app.staticTexts["Bilgisayardan Wi-Fi ile Aktar"].firstMatch
+        for _ in 0..<12 where !wifi.isHittable { app.swipeUp() }
+        wifi.tap()
+        sleep(3)
+        shot("35-wifi")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        for _ in 0..<8 { app.swipeUp(velocity: .fast) }
+        app.staticTexts["Hakkında"].firstMatch.tap()
+        sleep(1)
+        shot("36-hakkinda")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Bitti"].firstMatch.tap()
+
+        app.tabBars.buttons["Kitaplık"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["İstatistikler"].firstMatch.tap()
+        app.staticTexts["Yıl Özeti"].firstMatch.tap()
+        sleep(2)
+        shot("37-yil-ozeti")
+    }
+
     /// Görsel ayarlar açıkken oynatıcı
     func testVisuals() {
         app = XCUIApplication()

@@ -12,6 +12,7 @@ struct MGMuzikApp: App {
                 .environmentObject(app.analysis)
                 .environmentObject(app.history)
                 .environmentObject(app.search)
+                .environmentObject(app.smartLists)
                 .environmentObject(app.bulkLyrics)
                 .environmentObject(app.lyricsEmbedder)
                 .environmentObject(app.tagFixer)

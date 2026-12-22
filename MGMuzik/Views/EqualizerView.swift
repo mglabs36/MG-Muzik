@@ -4,7 +4,7 @@ import SwiftUI
 struct EqualizerContent: View {
     @EnvironmentObject private var player: AudioPlayerManager
 
-    var body: some View { EqualizerForm(model: player.equalizer, isDolby: player.isDolby) }
+    var body: some View { EqualizerForm(model: player.equalizer, isDolby: player.isDolby, song: player.currentTrack?.title) }
 }
 
 struct EqualizerSheet: View {
@@ -24,6 +24,7 @@ private struct EqualizerForm: View {
     @ObservedObject var appSettings = AppSettings.shared
     @ObservedObject var model: EqualizerModel
     let isDolby: Bool
+    let song: String?
 
     var body: some View {
         Form {
@@ -35,6 +36,16 @@ private struct EqualizerForm: View {
             } footer: {
                 Text(isDolby ? "Çalan parça Dolby biçiminde; ekolayzer bu parçada uygulanmaz."
                      : "Yükseltilen bantlarda bozulma olmaması için genel seviye kendiliğinden dengelenir.")
+            }
+
+            if let song {
+                Section {
+                    Toggle("Yalnızca Bu Şarkıya Uygula", isOn: Binding(get: { model.isTrackSpecific }, set: { model.setTrackSpecific($0) }))
+                } footer: {
+                    Text(model.isTrackSpecific
+                         ? "Bu ayar yalnızca “\(song)” çalarken kullanılır. Kapatırsan şarkının özel ayarı silinir ve genel ayara dönülür."
+                         : "Açarsan “\(song)” için ayrı bir ekolayzer kaydedilir; diğer şarkılar genel ayarı kullanır.")
+                }
             }
 
             Section("Hazır Ayarlar") {

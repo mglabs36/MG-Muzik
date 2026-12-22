@@ -11,6 +11,9 @@ struct LyricsView: View {
     @State private var showEditor = false
     @State private var isFetching = false
     @State private var fetchMessage: String?
+    @State private var offset = 0.0
+    @State private var offsetChanged = false
+    @State private var showOffset = false
     @State private var readings: [Int: String] = [:]
     @EnvironmentObject private var settings: AppSettings
 
@@ -61,6 +64,9 @@ struct LyricsView: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if showOffset, lyrics.isSynced { offsetBar }
+            }
             .navigationTitle(track.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -68,6 +74,9 @@ struct LyricsView: View {
                     Menu {
                         Toggle("Büyük Metin", isOn: $settings.largeLyrics)
                         Toggle("Telaffuz", isOn: $settings.pronunciation)
+                        if lyrics.isSynced {
+                            Button { withAnimation { showOffset.toggle() } } label: { Label("Zamanlamayı Ayarla", systemImage: "timer") }
+                        }
                         Divider()
                         Button { showEditor = true } label: { Label("Sözleri Düzenle", systemImage: "pencil") }
                         Button { Task { await downloadLyrics() } } label: { Label("Çevrimiçi Yeniden Ara", systemImage: "arrow.down.circle") }
@@ -81,11 +90,15 @@ struct LyricsView: View {
                 }
             }
             .task(id: track.id) {
+                saveOffset()
+                offset = LyricOffsets.value(track.id)
                 lyrics = LyricsStore.load(for: track)
                 loaded = true
             }
+            .onDisappear { saveOffset() }
             .onReceive(NotificationCenter.default.publisher(for: .mgLyricsUpdated)) { note in
                 if (note.object as? UUID) == track.id {
+                    offset = LyricOffsets.value(track.id)
                     lyrics = LyricsStore.load(for: track)
                     loaded = true
                 }
@@ -111,6 +124,41 @@ struct LyricsView: View {
 }
 
 extension LyricsView {
+    private var offsetBar: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Button { shift(-0.5) } label: { Label("Öne Al", systemImage: "minus.circle.fill") }
+                Spacer()
+                Text(String(format: "%+.1f sn", offset)).font(.headline).monospacedDigit()
+                Spacer()
+                Button { shift(0.5) } label: { Label("Geciktir", systemImage: "plus.circle.fill") }
+            }
+            .buttonStyle(.borderless)
+            HStack {
+                Text("Sözler geç geliyorsa öne al, erken geliyorsa geciktir.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Sıfırla") { shift(-offset) }.font(.caption).disabled(offset == 0)
+            }
+        }
+        .padding(14)
+        .background(.bar)
+    }
+
+    private func shift(_ seconds: Double) {
+        Haptics.tap()
+        offset = min(30, max(-30, offset + seconds))
+        LyricOffsets.set(offset, for: track.id)
+        offsetChanged = true
+        lyrics = LyricsStore.load(for: track)
+    }
+
+    /// Ekran kapanırken düzeltilmiş süreler dosyadaki söze de yazılır.
+    private func saveOffset() {
+        guard offsetChanged else { return }
+        offsetChanged = false
+        if settings.embedLyrics { Task { _ = await LyricsEmbedder.embed(track) } }
+    }
+
     fileprivate func downloadLyrics() async {
         isFetching = true
         fetchMessage = nil

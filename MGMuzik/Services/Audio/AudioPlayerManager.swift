@@ -24,6 +24,7 @@ struct PlayerSession: Codable {
     var repeatMode: Int
     var rate: Float
     var originalIDs: [UUID]?
+    var userQueueIDs: [UUID]?
 }
 
 struct PlayEvent {
@@ -50,6 +51,9 @@ final class AudioPlayerManager: ObservableObject {
     @Published private(set) var isDolby = false
     /// Son değişimin yönü: kapak geçiş efektinde kullanılır (1 ileri, -1 geri).
     @Published private(set) var direction = 1
+
+    /// Çalan kaydın bölümleri (yoksa boş).
+    @Published private(set) var chapters: [Chapter] = []
 
     let progress = PlaybackProgress()
     let equalizer = EqualizerModel()
@@ -274,22 +278,26 @@ final class AudioPlayerManager: ObservableObject {
         if currentTrack == nil { play(track, in: [track]); return }
         userQueue.insert(track, at: 0)
         cancelUpcoming()
+        saveSession()
     }
 
     func addToQueue(_ track: Track) {
         if currentTrack == nil { play(track, in: [track]); return }
         userQueue.append(track)
         cancelUpcoming()
+        saveSession()
     }
 
     func removeFromUserQueue(at offsets: IndexSet) {
         userQueue.remove(atOffsets: offsets)
         cancelUpcoming()
+        saveSession()
     }
 
     func moveUserQueue(from source: IndexSet, to destination: Int) {
         userQueue.move(fromOffsets: source, toOffset: destination)
         cancelUpcoming()
+        saveSession()
     }
 
     func trackRemoved(_ track: Track) {
@@ -321,6 +329,8 @@ final class AudioPlayerManager: ObservableObject {
         duration = 0
         progress.time = 0
         artwork = nil
+        chapters = []
+        equalizer.activate(nil)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -363,6 +373,7 @@ final class AudioPlayerManager: ObservableObject {
         let restored = session.queueIDs.compactMap(resolve)
         queue = restored.isEmpty ? [current] : restored
         originalQueue = session.originalIDs?.compactMap(resolve) ?? queue
+        userQueue = session.userQueueIDs?.compactMap(resolve) ?? []
         isShuffled = session.isShuffled
         repeatMode = RepeatMode(rawValue: session.repeatMode) ?? .off
         playbackRate = session.rate
@@ -380,7 +391,8 @@ final class AudioPlayerManager: ObservableObject {
         let session = PlayerSession(
             queueIDs: Array(ids), currentID: current.id, anchorID: anchorID, position: progress.time,
             isShuffled: isShuffled, repeatMode: repeatMode.rawValue, rate: playbackRate,
-            originalIDs: isShuffled ? originalQueue.prefix(5000).map(\.id) : nil
+            originalIDs: isShuffled ? originalQueue.prefix(5000).map(\.id) : nil,
+            userQueueIDs: userQueue.map(\.id)
         )
         if let data = try? JSONEncoder().encode(session) {
             try? data.write(to: Storage.sessionFile, options: .atomic)
@@ -462,6 +474,14 @@ final class AudioPlayerManager: ObservableObject {
     /// Ekranda ve kilit ekranında görünen şarkıyı değiştirir.
     private func present(_ track: Track, anchor: Bool) {
         if anchor { anchorID = track.id }
+        equalizer.activate(track.id)
+        chapters = []
+        if track.duration > 600 {
+            Task { [weak self] in
+                let found = await ChapterLoader.load(track.fileURL)
+                if self?.currentTrack?.id == track.id { self?.chapters = found }
+            }
+        }
         artwork = ArtworkCache.image(for: track)
         settings.dynamicColor = ArtworkCache.accent(for: track).map { Color($0) }
         currentTrack = track

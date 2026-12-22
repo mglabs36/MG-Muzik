@@ -6,14 +6,16 @@ import UIKit
 
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published private(set) var tracks: [Track] = [] {
+    @Published var tracks: [Track] = [] {
         didSet { indexByID = [:] }
     }
-    @Published private(set) var playlists: [Playlist] = []
+    @Published var playlists: [Playlist] = []
     @Published private(set) var isImporting = false
     @Published var errorMessage: String?
     /// Bir şarkının bilgileri değiştiğinde yayınlanır.
     let trackChanged = PassthroughSubject<Track, Never>()
+    /// Açılışta yerinde bulunamayan şarkılar; başka klasöre taşınmış olabilir, tarama karar verir.
+    private var missing: [Track] = []
     private var isScanning = false
     private var rescanRequested = false
     private var saveScheduled = false
@@ -129,12 +131,14 @@ final class LibraryStore: ObservableObject {
         guard let decoded else { return }
         var seen = Set<String>()
         // Eski sürümdeki çift tarama hatasından kalan, aynı dosyayı gösteren kayıtlar teke indirilir.
-        tracks = decoded.tracks.filter { fm.fileExists(atPath: $0.fileURL.path) && seen.insert($0.fileName).inserted }
+        let unique = decoded.tracks.filter { seen.insert($0.fileName).inserted }
+        tracks = unique.filter { fm.fileExists(atPath: $0.fileURL.path) }
+        missing = unique.filter { !fm.fileExists(atPath: $0.fileURL.path) }
         playlists = decoded.playlists
     }
 
     /// Art arda gelen değişiklikleri tek yazmada toplar; yazma arka planda yapılır.
-    private func save() {
+    func save() {
         guard !saveScheduled else { return }
         saveScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.flush() }
@@ -144,7 +148,7 @@ final class LibraryStore: ObservableObject {
     func flush() {
         guard saveScheduled else { return }
         saveScheduled = false
-        let data = LibraryData(tracks: tracks, playlists: playlists)
+        let data = LibraryData(tracks: tracks + missing, playlists: playlists)
         writer.async { [weak self] in
             do {
                 try JSONEncoder().encode(data).write(to: Storage.libraryFile, options: .atomic)
@@ -238,14 +242,26 @@ final class LibraryStore: ObservableObject {
         let fm = FileManager.default
         var changed = false
 
-        let existing = tracks.filter { fm.fileExists(atPath: $0.fileURL.path) }
-        if existing.count != tracks.count { tracks = existing; changed = true }
+        let gone = tracks.filter { !fm.fileExists(atPath: $0.fileURL.path) }
+        if !gone.isEmpty {
+            let ids = Set(gone.map(\.id))
+            missing += gone
+            tracks.removeAll { ids.contains($0.id) }
+        }
+        if !missing.isEmpty { changed = true }
 
-        let files = (try? fm.contentsOfDirectory(atPath: Storage.musicDirectory.path)) ?? []
-        for file in files.sorted() {
+        for file in Self.musicFiles() {
             let ext = (file as NSString).pathExtension.lowercased()
             guard Storage.audioExtensions.contains(ext), !importingNames.contains(file),
                   !tracks.contains(where: { $0.fileName == file }) else { continue }
+            if let index = await movedTrack(to: file) {
+                // Dosya yalnızca taşınmış: favori, liste ve dinleme bilgileri korunur.
+                var track = missing.remove(at: index)
+                track.fileName = file
+                tracks.append(track)
+                trackChanged.send(track)
+                continue
+            }
             if let track = await makeTrack(fileName: file) {
                 // Beklerken içe aktarma aynı dosyayı eklemiş olabilir.
                 guard !tracks.contains(where: { $0.fileName == file }) else { continue }
@@ -253,6 +269,7 @@ final class LibraryStore: ObservableObject {
                 changed = true
             }
         }
+        missing = []
         if changed {
             let valid = Set(tracks.map { $0.id })
             for index in playlists.indices {
@@ -260,6 +277,26 @@ final class LibraryStore: ObservableObject {
             }
             save()
         }
+    }
+
+    /// Music klasörü ve alt klasörlerindeki dosyalar (göreli yollar).
+    private static func musicFiles() -> [String] {
+        guard let walker = FileManager.default.enumerator(atPath: Storage.musicDirectory.path) else { return [] }
+        return walker.compactMap { $0 as? String }
+            .filter { path in !path.split(separator: "/").contains { $0.hasPrefix(".") } }
+            .sorted()
+    }
+
+    /// Yeni görülen dosya, yerinden kaybolan bir şarkının taşınmış hâli mi? Adı ve süresi tutmalı.
+    private func movedTrack(to file: String) async -> Int? {
+        let name = (file as NSString).lastPathComponent
+        guard missing.contains(where: { ($0.fileName as NSString).lastPathComponent == name }) else { return nil }
+        let asset = AVURLAsset(url: AudioAlias.url(for: Storage.musicDirectory.appendingPathComponent(file)))
+        guard let seconds = try? await asset.load(.duration).seconds else { return nil }
+        let matches = missing.indices.filter {
+            (missing[$0].fileName as NSString).lastPathComponent == name && abs(missing[$0].duration - seconds) < 1.5
+        }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     /// Önceki sürümlerde eklenmiş şarkıların tür, yıl ve parça numarasını dosyadan okur.
@@ -295,6 +332,7 @@ final class LibraryStore: ObservableObject {
             try? FileManager.default.removeItem(at: track.fileURL)
         }
         LyricsStore.store("", trackID: track.id)
+        LyricOffsets.set(0, for: track.id)
         try? FileManager.default.removeItem(at: track.artworkURL)
         ArtworkCache.remove(track)
         save()
@@ -471,70 +509,6 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
-    // MARK: - Yedekleme
-
-    /// Kitaplık bilgilerini (favoriler, çalma listeleri, istatistikler) bir JSON dosyasına yazar.
-    func makeBackupFile() -> URL? {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(LibraryData(tracks: tracks, playlists: playlists)) else {
-            errorMessage = "Yedek oluşturulamadı."
-            return nil
-        }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MG-Muzik-Yedek.json")
-        do {
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            errorMessage = "Yedek dosyası yazılamadı."
-            return nil
-        }
-    }
-
-    /// Yedekteki bilgileri, dosya adı eşleşen şarkılara uygular.
-    func restoreBackup(from url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
-        guard let data = try? Data(contentsOf: url),
-              let backup = try? JSONDecoder().decode(LibraryData.self, from: data) else {
-            errorMessage = "Yedek dosyası okunamadı."
-            return
-        }
-
-        var idMap: [UUID: UUID] = [:]
-        var matched = 0
-        for old in backup.tracks {
-            guard let index = tracks.firstIndex(where: { $0.fileName == old.fileName }) else { continue }
-            idMap[old.id] = tracks[index].id
-            tracks[index].title = old.title
-            tracks[index].artist = old.artist
-            tracks[index].album = old.album
-            tracks[index].isFavorite = old.isFavorite
-            tracks[index].playCount = old.playCount
-            tracks[index].lastPlayedAt = old.lastPlayedAt
-            tracks[index].listenedSeconds = old.listenedSeconds
-            if !old.genre.isEmpty { tracks[index].genre = old.genre }
-            if !old.year.isEmpty { tracks[index].year = old.year }
-            if !old.trackNumber.isEmpty { tracks[index].trackNumber = old.trackNumber }
-            matched += 1
-        }
-
-        for old in backup.playlists {
-            let mapped = old.trackIDs.compactMap { idMap[$0] }
-            if let index = playlists.firstIndex(where: { $0.name == old.name }) {
-                for id in mapped where !playlists[index].trackIDs.contains(id) {
-                    playlists[index].trackIDs.append(id)
-                }
-            } else {
-                playlists.append(Playlist(id: UUID(), name: old.name, trackIDs: mapped, createdAt: old.createdAt))
-            }
-        }
-
-        save()
-        errorMessage = "Yedek geri yüklendi. \(matched) şarkı eşleşti."
-    }
-
     // MARK: - Çalma listeleri
 
     @discardableResult
@@ -557,6 +531,7 @@ final class LibraryStore: ObservableObject {
 
     func deletePlaylist(_ playlist: Playlist) {
         playlists.removeAll { $0.id == playlist.id }
+        try? FileManager.default.removeItem(at: playlist.coverURL)
         save()
     }
 
@@ -657,7 +632,7 @@ final class LibraryStore: ObservableObject {
 
         return Track(
             id: id,
-            title: clean(title) ?? (fileName as NSString).deletingPathExtension,
+            title: clean(title) ?? ((fileName as NSString).lastPathComponent as NSString).deletingPathExtension,
             artist: clean(artist) ?? "Bilinmeyen Sanatçı",
             album: clean(album) ?? "Bilinmeyen Albüm",
             fileName: fileName,

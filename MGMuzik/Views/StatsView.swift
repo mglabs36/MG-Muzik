@@ -63,6 +63,10 @@ struct StatsView: View {
                 .listRowBackground(Color.clear)
             }
 
+            Section {
+                NavigationLink { YearRecapView() } label: { Label("Yıl Özeti", systemImage: "sparkles.rectangle.stack") }
+            }
+
             if totalPlays == 0 {
                 Section {
                     Text("Şarkı dinledikçe istatistiklerin burada görünür.")

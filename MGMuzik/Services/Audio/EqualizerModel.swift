@@ -1,8 +1,8 @@
 import Foundation
 import AVFoundation
 
-struct EQBand: Identifiable, Codable, Hashable {
-    enum Kind: String, Codable, CaseIterable, Identifiable {
+struct EQBand: Identifiable, Codable, Hashable, Sendable {
+    enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
         case lowShelf, peak, highShelf, highPass, lowPass
         var id: String { rawValue }
 
@@ -78,6 +78,12 @@ struct EQBand: Identifiable, Codable, Hashable {
     }
 }
 
+/// Bir ekolayzer ayarının tamamı (genel ayar veya tek şarkıya özel).
+struct TrackEqualizer: Codable, Hashable, Sendable {
+    var isEnabled: Bool
+    var bands: [EQBand]
+}
+
 struct EQPreset: Identifiable, Hashable {
     let id: String
     let name: String
@@ -101,25 +107,79 @@ final class EqualizerModel: ObservableObject {
         (.lowShelf, 60), (.peak, 230), (.peak, 910), (.peak, 3600), (.highShelf, 12000)
     ]
 
-    @Published var isEnabled: Bool {
-        didSet { UserDefaults.standard.set(isEnabled, forKey: "mg.eq.enabled") }
+    @Published var isEnabled: Bool { didSet { persist() } }
+    @Published var bands: [EQBand] { didSet { persist() } }
+    /// Çalan şarkının kendine ait ayarı kullanılıyor mu?
+    @Published private(set) var isTrackSpecific = false
+    private(set) var overrides: [String: TrackEqualizer] = [:]
+    private var trackID: UUID?
+    private var isLoading = false
+
+    init() {
+        let global = Self.loadGlobal()
+        isEnabled = global.isEnabled
+        bands = global.bands
+        if let data = UserDefaults.standard.data(forKey: "mg.eq.tracks"),
+           let saved = try? JSONDecoder().decode([String: TrackEqualizer].self, from: data) { overrides = saved }
     }
-    @Published var bands: [EQBand] {
-        didSet {
+
+    private static func loadGlobal() -> TrackEqualizer {
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: "mg.eq.bands"), let saved = try? JSONDecoder().decode([EQBand].self, from: data) {
+            return TrackEqualizer(isEnabled: d.bool(forKey: "mg.eq.enabled"), bands: Array(saved.prefix(maxBands)))
+        }
+        // Eski 5 bantlı ayar varsa aynen taşınır.
+        let old = d.array(forKey: "mg.eq.gains") as? [Double] ?? []
+        return TrackEqualizer(isEnabled: d.bool(forKey: "mg.eq.enabled"), bands: makeBands(old.count == 5 ? old : [0, 0, 0, 0, 0]))
+    }
+
+    private func persist() {
+        guard !isLoading else { return }
+        if isTrackSpecific, let trackID {
+            overrides[trackID.uuidString] = TrackEqualizer(isEnabled: isEnabled, bands: bands)
+            saveOverrides()
+        } else {
+            UserDefaults.standard.set(isEnabled, forKey: "mg.eq.enabled")
             if let data = try? JSONEncoder().encode(bands) { UserDefaults.standard.set(data, forKey: "mg.eq.bands") }
         }
     }
 
-    init() {
-        let d = UserDefaults.standard
-        isEnabled = d.bool(forKey: "mg.eq.enabled")
-        if let data = d.data(forKey: "mg.eq.bands"), let saved = try? JSONDecoder().decode([EQBand].self, from: data) {
-            bands = Array(saved.prefix(Self.maxBands))
+    private func saveOverrides() {
+        if let data = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(data, forKey: "mg.eq.tracks") }
+    }
+
+    private func show(_ value: TrackEqualizer) {
+        isLoading = true
+        if bands != value.bands { bands = value.bands }
+        if isEnabled != value.isEnabled { isEnabled = value.isEnabled }
+        isLoading = false
+    }
+
+    /// Şarkı değişince çağrılır: varsa şarkının kendi ayarı, yoksa genel ayar yüklenir.
+    func activate(_ id: UUID?) {
+        trackID = id
+        let own = id.flatMap { overrides[$0.uuidString] }
+        isTrackSpecific = own != nil
+        show(own ?? Self.loadGlobal())
+    }
+
+    func setTrackSpecific(_ on: Bool) {
+        guard let trackID, on != isTrackSpecific else { return }
+        if on {
+            isTrackSpecific = true
+            persist()
         } else {
-            // Eski 5 bantlı ayar varsa aynen taşınır.
-            let old = d.array(forKey: "mg.eq.gains") as? [Double] ?? []
-            bands = Self.makeBands(old.count == 5 ? old : [0, 0, 0, 0, 0])
+            overrides[trackID.uuidString] = nil
+            saveOverrides()
+            activate(trackID)
         }
+    }
+
+    func mergeOverrides(_ other: [String: TrackEqualizer]) {
+        guard !other.isEmpty else { return }
+        overrides.merge(other) { _, new in new }
+        saveOverrides()
+        activate(trackID)
     }
 
     static func makeBands(_ gains: [Double]) -> [EQBand] {

@@ -22,6 +22,9 @@ struct SongsView: View {
 
     @State private var searchText = ""
     @State private var sort: Sort = .title
+    @State private var selecting = false
+    @State private var selection = Set<UUID>()
+    @State private var showBatch = false
 
     private var base: [Track] {
         scope == .favorites ? library.favorites : library.tracks
@@ -78,7 +81,22 @@ struct SongsView: View {
 
                     Section {
                         ForEach(tracks) { track in
-                            TrackCell(track: track, context: tracks)
+                            if selecting {
+                                Button {
+                                    if selection.remove(track.id) == nil { selection.insert(track.id) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: selection.contains(track.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(selection.contains(track.id) ? Theme.accent : Color.secondary)
+                                        TrackRow(track: track, isCurrent: false, isPlaying: false)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selection.contains(track.id) ? .isSelected : [])
+                            } else {
+                                TrackCell(track: track, context: tracks)
+                            }
                         }
                     } footer: {
                         Text("\(tracks.count) şarkı")
@@ -95,7 +113,34 @@ struct SongsView: View {
         .navigationTitle(scope == .favorites ? "Favoriler" : "Şarkılar")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Şarkı, sanatçı veya albüm ara")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if selecting {
+                HStack {
+                    let all = Set(tracks.map(\.id))
+                    Button(selection == all ? "Seçimi Kaldır" : "Tümünü Seç") { selection = selection == all ? [] : all }
+                    Spacer()
+                    Button { showBatch = true } label: { Text("\(selection.count) Şarkıyı Düzenle").bold() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(selection.isEmpty)
+                }
+                .padding(12)
+                .background(.bar)
+            }
+        }
+        .sheet(isPresented: $showBatch) {
+            BatchEditSheet(ids: library.tracks.map(\.id).filter(selection.contains)) {
+                selecting = false
+                selection = []
+            }
+        }
         .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(selecting ? "Bitti" : "Seç") {
+                    selecting.toggle()
+                    selection = []
+                }
+                .disabled(base.isEmpty)
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     Picker("Sırala", selection: $sort) {

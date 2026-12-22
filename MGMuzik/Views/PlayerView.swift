@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum PlayerSheet: String, Identifiable {
-    case queue, lyrics, edit, fixTags, playlist, equalizer
+    case queue, lyrics, edit, fixTags, playlist, equalizer, chapters
 
     var id: String { rawValue }
 }
@@ -130,6 +130,8 @@ struct PlayerView: View {
             }
         case .equalizer:
             EqualizerSheet()
+        case .chapters:
+            ChaptersView()
         }
     }
 
@@ -201,6 +203,9 @@ struct PlayerView: View {
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if !player.chapters.isEmpty {
+                    ChapterButton(progress: player.progress, chapters: player.chapters) { sheet = .chapters }
+                }
                 if player.isDolby {
                     Label("Dolby", systemImage: "hifispeaker.2.fill")
                         .font(.caption2.weight(.bold))
