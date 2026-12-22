@@ -8,6 +8,9 @@ on:
         type: string
         default: macos-latest
 
+permissions:
+  contents: write
+
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
@@ -64,10 +67,21 @@ jobs:
           mkdir -p shots; xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
           exit ${CODE:-0}
 
-      - name: Ekran görüntülerini sakla
+      - name: Ekran görüntülerini test-ekranlari dalına koy
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ekranlar
-          path: shots
-          retention-days: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          os.makedirs("out", exist_ok=True)
+          for test in json.load(open("shots/manifest.json")):
+              for a in test["attachments"]:
+                  name = a["suggestedHumanReadableName"].split("_")[0]
+                  if a["exportedFileName"].endswith((".png", ".jpg", ".jpeg", ".heic")):
+                      subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "1100", "shots/" + a["exportedFileName"], "--out", f"out/{name}.jpg"], stdout=subprocess.DEVNULL)
+          PY
+          cp ui.log unit.log out/ || true
+          cd out && git init -q -b test-ekranlari && git add -A
+          git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm test
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" test-ekranlari

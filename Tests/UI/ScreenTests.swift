@@ -83,8 +83,9 @@ final class ScreenTests: XCTestCase {
         sleep(1)
         shot("10-ekolayzer")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        for _ in 0..<7 { app.swipeUp(velocity: .fast) }
-        app.staticTexts["Hakkında"].firstMatch.tap()
+        let about = app.staticTexts["Hakkında"].firstMatch
+        for _ in 0..<15 where !(about.exists && about.isHittable) { app.swipeUp(velocity: .fast) }
+        about.tap()
         sleep(1)
         shot("11-hakkinda")
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -146,8 +147,9 @@ final class ScreenTests: XCTestCase {
         sleep(3)
         shot("35-wifi")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        for _ in 0..<8 { app.swipeUp(velocity: .fast) }
-        app.staticTexts["Hakkında"].firstMatch.tap()
+        let about = app.staticTexts["Hakkında"].firstMatch
+        for _ in 0..<15 where !(about.exists && about.isHittable) { app.swipeUp(velocity: .fast) }
+        about.tap()
         sleep(1)
         shot("36-hakkinda")
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -184,7 +186,7 @@ final class ScreenTests: XCTestCase {
         app.staticTexts["Karışık Çal"].firstMatch.tap()
         sleep(2)
         let edit = app.buttons["Ana Sayfayı Düzenle"].firstMatch
-        for _ in 0..<8 where !edit.isHittable { app.swipeUp() }
+        for _ in 0..<8 { app.swipeUp() }
         shot("40-ana-sayfa-alt")
         edit.tap()
         XCTAssertTrue(app.switches["Albümler"].waitForExistence(timeout: 5))

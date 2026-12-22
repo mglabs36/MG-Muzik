@@ -25,6 +25,9 @@ final class LibraryTests: XCTestCase {
 
     /// Klasöre taşınan şarkı favori, liste ve dinleme bilgisini korur; yeniden açılışta da.
     func testMovingIntoFolderKeepsEverything() async throws {
+        // Uygulamanın kendi kitaplığının bekleyen kaydı bu testin dosyasını ezmesin.
+        AppModel.shared.library.flush()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
         let old = try place("v23.mp3", as: "tasi-beni.mp3")
         let library = LibraryStore()
         await library.scanMusicFolder()
