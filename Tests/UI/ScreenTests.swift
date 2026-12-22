@@ -255,9 +255,16 @@ final class ScreenTests: XCTestCase {
         if add.waitForExistence(timeout: 5) { add.tap() }
         sleep(4)
         shot("61-galeri")
-        let search = home.searchFields.firstMatch
-        if search.waitForExistence(timeout: 5) { search.tap(); search.typeText("MG") }
-        sleep(3)
+        // Uygulama Kitaplığı'nın ekran dışındaki arama alanı değil, galerininki seçilir.
+        var search: XCUIElement?
+        for _ in 0..<15 where search == nil {
+            search = home.searchFields.allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.maxX <= home.frame.maxX && $0.frame.width > 50 }
+            if search == nil { sleep(2) }
+        }
+        search?.tap()
+        sleep(2)
+        search?.typeText("MG")
+        sleep(6)
         shot("62-arama")
         let result = home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MG Müzik'")).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > 100 }
         result?.tap()
