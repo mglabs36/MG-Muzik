@@ -126,7 +126,7 @@ final class AudioPlayerManager: ObservableObject {
     var upNext: [Track] {
         if repeatMode == .one { return [] }
         let list = userQueue + upcoming
-        return list.isEmpty && repeatMode == .all && queue.count > 1 ? queue : list
+        return list.isEmpty && repeatMode == .all && !isShuffled ? queue : list
     }
 
     private var anchorIndex: Int? {
