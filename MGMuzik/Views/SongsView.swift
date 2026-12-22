@@ -71,12 +71,28 @@ struct SongsView: View {
                 )
             } else {
                 List {
+                    if selecting {
+                        Section {
+                            HStack {
+                                let all = Set(tracks.map(\.id))
+                                Button(selection == all ? "Seçimi Kaldır" : "Tümünü Seç") { selection = selection == all ? [] : all }
+                                    .buttonStyle(.borderless)
+                                Spacer()
+                                Button { showBatch = true } label: { Text("\(selection.count) Şarkıyı Düzenle").bold() }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(selection.isEmpty)
+                            }
+                            .frame(minHeight: 44)
+                            .listRowSeparator(.hidden)
+                        }
+                    } else {
                     Section {
                         HStack(spacing: 12) {
                             playButton("Çal", icon: "play.fill", shuffled: false, filled: true, tracks: tracks)
                             playButton("Karıştır", icon: "shuffle", shuffled: true, filled: false, tracks: tracks)
                         }
                         .listRowSeparator(.hidden)
+                    }
                     }
 
                     Section {
@@ -113,20 +129,6 @@ struct SongsView: View {
         .navigationTitle(scope == .favorites ? "Favoriler" : "Şarkılar")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Şarkı, sanatçı veya albüm ara")
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if selecting {
-                HStack {
-                    let all = Set(tracks.map(\.id))
-                    Button(selection == all ? "Seçimi Kaldır" : "Tümünü Seç") { selection = selection == all ? [] : all }
-                    Spacer()
-                    Button { showBatch = true } label: { Text("\(selection.count) Şarkıyı Düzenle").bold() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(selection.isEmpty)
-                }
-                .padding(12)
-                .background(.bar)
-            }
-        }
         .sheet(isPresented: $showBatch) {
             BatchEditSheet(ids: library.tracks.map(\.id).filter(selection.contains)) {
                 selecting = false

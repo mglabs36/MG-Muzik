@@ -33,6 +33,8 @@ struct FolderView: View {
             } footer: {
                 if path.isEmpty {
                     Text("Klasör oluşturmak için Dosyalar uygulamasında “Bu iPhone'da > MG Müzik > Music” içine klasör ekle ve şarkıları oraya taşı. Taşıdığın şarkıların favori, liste ve dinleme bilgileri korunur.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -187,7 +189,7 @@ struct SmartPlaylistDetailView: View {
                 Section {
                     ForEach(tracks) { TrackCell(track: $0, context: tracks) }
                 } footer: {
-                    if tracks.isEmpty { Text("Şu an kurallara uyan şarkı yok. Uyan şarkılar kendiliğinden eklenir.") }
+                    if tracks.isEmpty { Text("Şu an kurallara uyan şarkı yok. Uyan şarkılar kendiliğinden eklenir.").font(.footnote).foregroundStyle(.secondary) }
                 }
             }
             .listStyle(.plain)

@@ -130,7 +130,10 @@ final class EqualizerModel: ObservableObject {
         }
         // Eski 5 bantlı ayar varsa aynen taşınır.
         let old = d.array(forKey: "mg.eq.gains") as? [Double] ?? []
-        return TrackEqualizer(isEnabled: d.bool(forKey: "mg.eq.enabled"), bands: makeBands(old.count == 5 ? old : [0, 0, 0, 0, 0]))
+        // Bir kez kaydedilir ki bantların kimliği her yüklemede aynı kalsın.
+        let made = makeBands(old.count == 5 ? old : [0, 0, 0, 0, 0])
+        if let data = try? JSONEncoder().encode(made) { d.set(data, forKey: "mg.eq.bands") }
+        return TrackEqualizer(isEnabled: d.bool(forKey: "mg.eq.enabled"), bands: made)
     }
 
     private func persist() {

@@ -145,7 +145,7 @@ final class ScreenTests: XCTestCase {
         app.buttons["Ayarlar"].firstMatch.tap()
         sleep(1)
         let wifi = app.staticTexts["Bilgisayardan Wi-Fi ile Aktar"].firstMatch
-        for _ in 0..<12 where !wifi.isHittable { app.swipeUp() }
+        for _ in 0..<14 where !(wifi.exists && wifi.frame.midY < 760) { app.swipeUp(velocity: .slow) }
         wifi.tap()
         sleep(3)
         shot("35-wifi")
