@@ -13,6 +13,9 @@ iOS için şık ve hızlı bir müzik çalar (SwiftUI, iOS 17+). Cihazındaki se
 - Kişisel mix'ler, geçmişe duyarlı karıştırma, sonsuz otomatik çalma
 - Mini oynatıcı ve kapakta kaydırma/dokunma hareketleri, animasyonlu kapak, geçiş efektleri, dinamik renk, spektrum ve osiloskop
 - Widget, Canlı Etkinlik / Dynamic Island, Siri ve Kısayollar, Handoff, kulaklık dokunma ayarları
+- Akıllı listeler, klasör görünümü, liste kapağı, M3U içe/dışa aktarma, toplu etiket düzenleme
+- Bilgisayardan Wi-Fi ile şarkı aktarma, sesli kitap bölümleri, şarkıya özel ekolayzer, yıl özeti
+- SideStore kaynağı: `https://github.com/mglabs36/MG-Muzik/releases/download/latest/apps.json`
 - Çalma listeleri, favoriler, istatistikler, çift kopya bulma, yedekleme, uyku zamanlayıcısı, sesli kitap modu
 
 ## Yapı
