@@ -1,7 +1,7 @@
 name: Ad Hoc
 
 # Uygulamayı ücretli Apple Developer hesabıyla imzalar.
-# İmzalı IPA telefonun UDID'sini içerdiği için yalnızca repo sahibinin görebildiği taslak sürüme konur.
+# İmzalı IPA herkese açık "adhoc" sürümüne konur; içinde kayıtlı telefonların UDID'si bulunur, yalnızca o telefonlara kurulur.
 on:
   push:
     branches: [adhoc-deneme]
@@ -95,16 +95,27 @@ jobs:
           sys.exit(bad)
           PY
 
-      - name: Taslak sürüme koy (yalnızca repo sahibi görür)
+      - name: Yayınla
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mv build/adhoc/*.ipa MG-Muzik-adhoc.ipa
           VER=$(plutil -extract CFBundleShortVersionString raw check/Payload/MGMuzik.app/Info.plist)
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("adhoc-"))) | .id' \
-            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
-          gh release create "adhoc-${{ github.run_number }}" MG-Muzik-adhoc.ipa --draft --title "Ad Hoc $VER" \
-            --notes "$(awk '/^## /{n++; next} n==1' YENILIKLER.md)"
+          python3 - "$VER" "${{ github.run_number }}" <<'PY'
+          import json, os, plistlib, re, sys
+          version, build = sys.argv[1], int(sys.argv[2])
+          base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/adhoc/"
+          notes = re.split(r"(?m)^## .*\n", open("YENILIKLER.md", encoding="utf-8").read())[1].strip()
+          plistlib.dump({"items": [{"assets": [{"kind": "software-package", "url": base + "MG-Muzik-adhoc.ipa"}], "metadata": {
+              "bundle-identifier": "com.mgmuzik.app", "bundle-version": version, "kind": "software", "title": "MG Müzik"}}]}, open("manifest.plist", "wb"))
+          json.dump({"build": build, "version": version, "notes": notes}, open("surum.json", "w", encoding="utf-8"), ensure_ascii=False)
+          open("notlar.md", "w", encoding="utf-8").write(notes + "\n\nYalnızca kayıtlı telefonlara kurulur. SideStore için “latest” sürümünü kullan.\n")
+          PY
+          gh release view adhoc >/dev/null 2>&1 || gh release create adhoc --prerelease --latest=false --target "$GITHUB_SHA" --title "MG Müzik Ad Hoc" --notes ""
+          # surum.json en son yüklenir; uygulama yeni sürümü dosyalar hazır olunca görür.
+          gh release upload adhoc MG-Muzik-adhoc.ipa manifest.plist --clobber
+          gh release upload adhoc surum.json --clobber
+          gh release edit adhoc --title "MG Müzik Ad Hoc $VER" --notes-file notlar.md
 
       - name: Anahtarı sil
         if: always()

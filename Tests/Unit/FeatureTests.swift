@@ -134,18 +134,10 @@ final class FeatureTests: XCTestCase {
     }
 
     func testUpdateChoice() throws {
-        func release(_ build: Int) -> UpdateService.Release {
-            .init(id: build, build: build, version: "2.3.\(build)", notes: "", ipa: URL(string: "https://x.y/a")!, upload: "", manifests: [])
-        }
-        XCTAssertEqual(UpdateService.pick([release(9), release(12), release(10)], above: 9)?.build, 12)
-        XCTAssertNil(UpdateService.pick([release(9)], above: 9))
-        let signed = URL(string: "https://a.b/c?sig=x%2By&se=2026-12-22T13%3A16%3A22Z")!
-        let link = UpdateService.installLink(signed)
-        let back = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value
-        XCTAssertEqual(back, signed.absoluteString)
-        let plist = try PropertyListSerialization.propertyList(from: UpdateService.manifest(ipa: signed, version: "2.3.1"), format: nil) as? [String: Any]
-        let item = (plist?["items"] as? [[String: Any]])?.first
-        XCTAssertEqual(((item?["assets"] as? [[String: Any]])?.first)?["url"] as? String, signed.absoluteString)
+        let release = try JSONDecoder().decode(UpdateService.Release.self, from: Data(#"{"build":12,"version":"2.3.12","notes":"- Yeni"}"#.utf8))
+        XCTAssertEqual(UpdateService.newer(release, than: 11)?.version, "2.3.12")
+        XCTAssertNil(UpdateService.newer(release, than: 12))
+        XCTAssertEqual(UpdateService.installLink.scheme, "itms-services")
     }
 
     func testHomeOrderKeepsNewSections() {
