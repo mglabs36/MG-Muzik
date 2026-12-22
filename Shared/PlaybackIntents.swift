@@ -89,3 +89,29 @@ struct PlayListButtonIntent: AudioPlaybackIntent {
         return .result()
     }
 }
+
+/// Müzik zaten çalarken kullanılan widget düğmeleri. AudioPlaybackIntent'ten sonra iOS, sesin başlaması için
+/// yaklaşık üç saniye bekliyor ve widget'ı o süre boyunca yenilemiyor; bu tür beklemeden biter.
+/// Ses başlatmaya yetkisi olmadığından müzik dururken AudioPlaybackIntent'ler kullanılır.
+struct QuickCommandIntent: LiveActivityIntent {
+    enum Kind: String { case next, previous, pause, favorite }
+
+    static var title: LocalizedStringResource = "Widget Düğmesi"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Komut") var command: String
+
+    init() {}
+    init(_ kind: Kind) { command = kind.rawValue }
+
+    func perform() async throws -> some IntentResult {
+        switch Kind(rawValue: command) {
+        case .next: await PlaybackBridge.handler?(.next)
+        case .previous: await PlaybackBridge.handler?(.previous)
+        case .pause: await PlaybackBridge.handler?(.setPlaying(false))
+        case .favorite: await PlaybackBridge.handler?(.favorite)
+        case nil: break
+        }
+        return .result()
+    }
+}

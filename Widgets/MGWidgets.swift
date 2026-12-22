@@ -165,8 +165,12 @@ private struct NowPlayingWidgetView: View {
     private func content(size: CGSize) -> some View {
         switch family {
         case .accessoryCircular:
-            Button(intent: TogglePlaybackIntent()) {
-                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill").font(.title2)
+            Group {
+                if state.isPlaying {
+                    Button(intent: QuickCommandIntent(.pause)) { Image(systemName: "pause.fill").font(.title2) }
+                } else {
+                    Button(intent: TogglePlaybackIntent()) { Image(systemName: "play.fill").font(.title2) }
+                }
             }
             .buttonStyle(.plain)
         case .accessoryRectangular:
@@ -267,20 +271,30 @@ private struct NowPlayingWidgetView: View {
 
     private func controls(_ size: CGSize) -> some View {
         HStack(spacing: 18) {
-            control(PreviousTrackIntent(), "backward.fill", "Önceki")
+            if state.isPlaying {
+                control(QuickCommandIntent(.previous), "backward.fill", "Önceki")
+            } else {
+                control(PreviousTrackIntent(), "backward.fill", "Önceki")
+            }
             play(size: 24, circle: false)
             if isPreview {
                 icon("forward.fill", 20)
             } else {
-                Toggle(isOn: false, intent: NextTrackIntent()) { Text("Sonraki") }
-                    .toggleStyle(NextStyle(preview: rendering == .fullColor ? state.advanced : nil, size: size, margins: margins))
-                    .accessibilityLabel("Sonraki")
+                Group {
+                    if state.isPlaying {
+                        Toggle(isOn: false, intent: QuickCommandIntent(.next)) { Text("Sonraki") }
+                    } else {
+                        Toggle(isOn: false, intent: NextTrackIntent()) { Text("Sonraki") }
+                    }
+                }
+                .toggleStyle(NextStyle(preview: rendering == .fullColor ? state.advanced : nil, size: size, margins: margins))
+                .accessibilityLabel("Sonraki")
             }
             Spacer(minLength: 0)
             if isPreview {
                 icon(state.track?.isFavorite == true ? "heart.fill" : "heart", 20)
             } else {
-                Toggle(isOn: state.track?.isFavorite ?? false, intent: FavoriteTrackIntent()) { Text("Beğen") }
+                Toggle(isOn: state.track?.isFavorite ?? false, intent: QuickCommandIntent(.favorite)) { Text("Beğen") }
                     .toggleStyle(IconToggle(on: "heart.fill", off: "heart"))
                     .accessibilityLabel("Beğen")
             }
@@ -301,7 +315,13 @@ private struct NowPlayingWidgetView: View {
     }
 
     private func livePlay(size: CGFloat, circle: Bool) -> some View {
-        Toggle(isOn: state.isPlaying, intent: TogglePlaybackIntent()) { Text("Oynat") }
+        Group {
+            if state.isPlaying {
+                Toggle(isOn: true, intent: QuickCommandIntent(.pause)) { Text("Oynat") }
+            } else {
+                Toggle(isOn: false, intent: TogglePlaybackIntent()) { Text("Oynat") }
+            }
+        }
             .toggleStyle(IconToggle(on: circle ? "pause.circle.fill" : "pause.fill", off: circle ? "play.circle.fill" : "play.fill", size: size))
             .accessibilityLabel(state.isPlaying ? "Duraklat" : "Oynat")
     }
