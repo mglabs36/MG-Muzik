@@ -158,7 +158,7 @@ struct SettingsView: View {
                 if let message = embedder.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         } header: { Text("Şarkı Sözleri") } footer: {
-            Text("“Sözleri Dosyaya Göm” açıkken indirdiğin veya düzenlediğin sözler ses dosyasının içine düz metin olarak yazılır ve başka oynatıcılarda da görünür; sildiğin söz dosyadan da silinir. Akan (zamanlı) sözler MG Müzik içinde kalır.\n\nTelaffuz, Latin harfli olmayan sözlerin (Japonca, Korece, Arapça, Rusça…) okunuşunu altına yazar. Sözler sırayla LRCLIB, LRCMux ve lyrics.ovh servislerinde aranır; şarkı ve sanatçı adı bu servislere gönderilir. Elle eklediğin sözlerin üzerine yazılmaz.")
+            Text("“Sözleri Dosyaya Göm” açıkken indirdiğin veya düzenlediğin sözler ses dosyasının içine yazılır; sildiğin söz dosyadan da silinir. Süresi olan sözler süreleriyle gömülür ve destekleyen oynatıcılarda akar, olmayanlar düz yazı olarak gömülür.\n\nTelaffuz, Latin harfli olmayan sözlerin (Japonca, Korece, Arapça, Rusça…) okunuşunu altına yazar. Sözler sırayla LRCLIB, LRCMux ve lyrics.ovh servislerinde aranır; şarkı ve sanatçı adı bu servislere gönderilir. Elle eklediğin sözlerin üzerine yazılmaz.")
         }
     }
 

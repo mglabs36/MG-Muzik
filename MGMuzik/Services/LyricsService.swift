@@ -214,7 +214,7 @@ final class BulkLyricsDownloader: ObservableObject {
     }
 }
 
-/// Uygulamadaki sözleri düz metin olarak ses dosyalarının içine yazar. Zamanlı hâl uygulamada kalır.
+/// Uygulamadaki sözleri ses dosyalarının içine yazar: süresi olan sözler [dd:ss.ss] süreleriyle, olmayanlar düz metin olarak.
 @MainActor
 final class LyricsEmbedder: ObservableObject {
     enum Outcome { case written, already, noLyrics, failed }
@@ -231,14 +231,27 @@ final class LyricsEmbedder: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Dosyaya yazılacak metin.
+    nonisolated static func embeddedText(_ raw: String) -> String {
+        let lyrics = LyricsStore.parse(raw)
+        guard lyrics.isSynced else { return plainText(raw) }
+        return lyrics.lines.map { line in
+            let hundredths = Int(((line.time ?? 0) * 100).rounded())
+            let stamp = String(format: "[%02d:%02d.%02d]", hundredths / 6000, hundredths / 100 % 60, hundredths % 100)
+            return stamp + line.text.replacingOccurrences(of: "<\\d+:\\d+(\\.\\d+)?>", with: "", options: .regularExpression)
+        }.joined(separator: "\n")
+    }
+
     /// `allowRemoval`: kullanıcı sözü bilerek sildiyse dosyadaki söz de silinir.
     nonisolated static func embed(_ track: Track, allowRemoval: Bool = false) async -> Outcome {
         let url = track.fileURL
-        let text = plainText(LyricsStore.raw(for: track))
+        let raw = LyricsStore.raw(for: track)
+        let text = plainText(raw).isEmpty ? "" : embeddedText(raw)
         if text.isEmpty, !allowRemoval { return .noLyrics }
         let existing = await Task.detached(priority: .utility) { TagIO.read(url)?.lyrics ?? "" }.value
-        // Dosyadaki söz zaten aynıysa (zamanlı bile olsa) dokunulmaz.
-        if plainText(existing) == text { return .already }
+        if existing == text { return .already }
+        // Uygulamada düz metin, dosyada aynı sözün zamanlısı varsa süreler silinmesin.
+        if !text.isEmpty, !LyricsStore.parse(raw).isSynced, plainText(existing) == text { return .already }
         do {
             try await TagWriter.write(TagValues(lyrics: text, onlyLyrics: true), to: url)
             return .written

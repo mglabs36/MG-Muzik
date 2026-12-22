@@ -97,7 +97,37 @@ final class TagTests: XCTestCase {
             try await TagWriter.write(TagValues(lyrics: "", onlyLyrics: true), to: url)
             XCTAssertNil(TagIO.read(url)?.lyrics, name)
         }
+        XCTAssertEqual(LyricsEmbedder.embeddedText("[ti:x]\n[00:12.50]Bir\n[01:15.07]<01:15.10>İki"), "[00:12.50]Bir\n[01:15.07]İki")
+        XCTAssertEqual(LyricsEmbedder.embeddedText("\nBir\nİki\n"), "Bir\nİki")
         XCTAssertEqual(LyricsEmbedder.plainText("[ti:x]\n[00:12.50]Bir\n[00:15.00]İki"), "Bir\nİki")
+    }
+
+    /// Süreli söz dosyaya süreleriyle girer, geri okununca akmaya devam eder; düz söz eldeki süreleri silmez.
+    func testEmbedsTimedLyrics() async throws {
+        Storage.prepare()
+        for name in ["v23.mp3", "normal.m4a", "ses.flac", "ses.wav"] {
+            let file = "soz-" + UUID().uuidString + "-" + name
+            try FileManager.default.moveItem(at: fixture(name), to: Storage.musicDirectory.appendingPathComponent(file))
+            let track = Track(id: UUID(), title: "Ad", artist: "Biri", album: "", fileName: file, duration: 6, hasArtwork: false, isFavorite: false,
+                              addedAt: Date(), playCount: 0, lastPlayedAt: nil, listenedSeconds: 0)
+            let before = try samples(track.fileURL)
+            func step(_ raw: String, _ outcome: LyricsEmbedder.Outcome, _ expected: String) async {
+                LyricsStore.store(raw, trackID: track.id)
+                let got = await LyricsEmbedder.embed(track)
+                XCTAssertEqual(got, outcome, name)
+                XCTAssertEqual(TagIO.read(track.fileURL)?.lyrics, expected, name)
+            }
+            let timed = "[00:01.00]Şu dağlar\n[00:02.50]Işık"
+            await step("Şu dağlar\nIşık", .written, "Şu dağlar\nIşık")
+            await step(timed, .written, timed)
+            await step(timed, .already, timed)
+            await step("Şu dağlar\nIşık", .already, timed)
+            XCTAssertTrue(LyricsStore.parse(TagIO.read(track.fileURL)?.lyrics ?? "").isSynced)
+            let after = try samples(track.fileURL)
+            XCTAssertEqual(before.1, after.1, name)
+            LyricsStore.store("", trackID: track.id)
+            try? FileManager.default.removeItem(at: track.fileURL)
+        }
     }
 
     func testClearingFieldsAndArtwork() async throws {
