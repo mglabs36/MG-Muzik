@@ -13,6 +13,8 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var sheet: PlayerSheet?
+    @State private var bars: [Float] = []
+    @State private var immersive = false
 
     /// Favori durumu ve düzenlemeler kitaplıktaki güncel kayıttan okunur.
     private var track: Track? {
@@ -41,6 +43,11 @@ struct PlayerView: View {
         .onChange(of: player.currentTrack?.id) { _, id in
             if id == nil { dismiss() }
         }
+        .fullScreenCover(isPresented: $immersive) { ImmersiveView() }
+        .task(id: track?.id) {
+            bars = []
+            if let track { bars = await Waveform.load(track) }
+        }
         .onAppear { player.graph.setVisualizer(needsFeed) }
         .onDisappear { player.graph.setVisualizer(false) }
         .onChange(of: needsFeed) { _, on in player.graph.setVisualizer(on) }
@@ -64,7 +71,7 @@ struct PlayerView: View {
 
             titleRow(track)
 
-            ScrubBar(progress: player.progress, duration: player.duration) { value in
+            ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : []) { value in
                 player.seek(to: value)
             }
             .padding(.horizontal, 28)
@@ -91,7 +98,7 @@ struct PlayerView: View {
             VStack(spacing: 6) {
                 header
                 titleRow(track)
-                ScrubBar(progress: player.progress, duration: player.duration) { value in
+                ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : []) { value in
                     player.seek(to: value)
                 }
                 .padding(.horizontal, 28)
@@ -147,6 +154,7 @@ struct PlayerView: View {
                     .foregroundStyle(Color.primary)
                     .frame(width: 44, height: 44)
             }
+            .glass(Circle(), interactive: true)
             .accessibilityLabel("Kapat")
             Spacer()
             VStack(spacing: 0) {
@@ -182,12 +190,27 @@ struct PlayerView: View {
                 } label: {
                     Label("Ekolayzer", systemImage: "slider.vertical.3")
                 }
+                Picker(selection: $settings.vocalCut) {
+                    Text("Kapalı").tag(0.0)
+                    Text("Hafif").tag(0.5)
+                    Text("Orta").tag(0.8)
+                    Text("Güçlü").tag(1.0)
+                } label: {
+                    Label("Vokal Kısma", systemImage: "music.mic")
+                }
+                .pickerStyle(.menu)
+                Button {
+                    immersive = true
+                } label: {
+                    Label("Tam Ekran", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.primary)
                     .frame(width: 44, height: 44)
             }
+            .glass(Circle(), interactive: true)
             .accessibilityLabel("Diğer işlemler")
         }
         .padding(.horizontal, 12)
@@ -344,6 +367,8 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel("Sıradaki şarkılar")
         }
+        .padding(.vertical, 4)
+        .glass(Capsule())
     }
 
     private var speedMenu: some View {

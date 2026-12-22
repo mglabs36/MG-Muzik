@@ -1,5 +1,16 @@
 # Yenilikler
 
+## 2.3
+- Widget artık şarkı geçişini beklemeden gösterir; büyük widget'ta sıradaki şarkılar ve listeler var
+- Dynamic Island'da tek simge
+- Denetim Merkezi düğmeleri (iOS 18 ve sonrası)
+- iPhone aramasında şarkı, sanatçı ve listeler
+- Liquid Glass görünümü (iOS 26 ve sonrası) ve seçilebilir uygulama simgeleri
+- Dalga formlu ilerleme çubuğu, düzenlenebilir ana sayfa
+- Tam ekran müzik modu, vokal kısma
+- Son silinenler ve dinleme rozetleri
+- Ad Hoc sürümünde uygulama içinden güncelleme
+
 ## 2.2
 - Siri ile sanatçı çalma: "MG Müzik ile Tarkan çal"
 - Siri, çalma listesi ve sanatçı adlarını kitaplığından öğrenir

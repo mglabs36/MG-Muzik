@@ -126,7 +126,7 @@ struct BatchEditSheet: View {
                 if let done {
                     ProgressView("\(done) / \(ids.count) yazılıyor…", value: Double(done), total: Double(max(1, ids.count)))
                         .padding(24).frame(maxWidth: 280)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
             .navigationTitle("Toplu Düzenle")

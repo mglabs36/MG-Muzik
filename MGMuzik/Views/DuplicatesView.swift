@@ -43,7 +43,7 @@ struct DuplicatesView: View {
             Button("Sil", role: .destructive) { cleanUp() }
             Button("Vazgeç", role: .cancel) {}
         } message: {
-            Text("Seçili kopyaların ses dosyaları cihazdan silinir. Favori, çalma listesi ve dinleme bilgileri korunan şarkıya aktarılır.")
+            Text("Seçili kopyalar Son Silinenler'e taşınır ve 30 gün sonra kaldırılır. Favori, çalma listesi ve dinleme bilgileri korunan şarkıya aktarılır.")
         }
     }
 

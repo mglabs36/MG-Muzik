@@ -64,6 +64,7 @@ struct StatsView: View {
             }
 
             Section {
+                NavigationLink { BadgesView() } label: { Label("Rozetler", systemImage: "medal") }
                 NavigationLink { YearRecapView() } label: { Label("Yıl Özeti", systemImage: "sparkles.rectangle.stack") }
             }
 

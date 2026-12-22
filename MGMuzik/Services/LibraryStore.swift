@@ -14,6 +14,8 @@ final class LibraryStore: ObservableObject {
     @Published var errorMessage: String?
     /// Bir şarkının bilgileri değiştiğinde yayınlanır.
     let trackChanged = PassthroughSubject<Track, Never>()
+    let artworkChanged = PassthroughSubject<UUID, Never>()
+    let trash = TrashStore()
     /// Açılışta yerinde bulunamayan şarkılar; başka klasöre taşınmış olabilir, tarama karar verir.
     private var missing: [Track] = []
     private var isScanning = false
@@ -322,19 +324,46 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Şarkı işlemleri
 
+    /// Şarkıyı "Son Silinenler"e taşır.
     func delete(_ track: Track) {
+        let lists = playlists.filter { $0.trackIDs.contains(track.id) }.map(\.id)
+        let item = TrashItem(track: self.track(track.id) ?? track, deletedAt: Date(), playlistIDs: lists, lyrics: LyricsStore.raw(for: track))
         tracks.removeAll { $0.id == track.id }
         for index in playlists.indices {
             playlists[index].trackIDs.removeAll { $0 == track.id }
         }
         // Dosyayı gösteren başka bir kayıt varsa dosyaya dokunulmaz.
         if !tracks.contains(where: { $0.fileName == track.fileName }) {
-            try? FileManager.default.removeItem(at: track.fileURL)
+            if !trash.add(item) { try? FileManager.default.removeItem(at: track.fileURL) }
         }
         LyricsStore.store("", trackID: track.id)
         LyricOffsets.set(0, for: track.id)
         try? FileManager.default.removeItem(at: track.artworkURL)
         ArtworkCache.remove(track)
+        save()
+    }
+
+    /// Silinen şarkıyı dosyası, kapağı, sözleri ve listeleriyle geri getirir.
+    func restore(_ item: TrashItem) {
+        let fm = FileManager.default
+        var track = item.track, target = track.fileURL
+        try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: target.path) {
+            target = Self.freeName(for: target)
+            let folder = (track.fileName as NSString).deletingLastPathComponent
+            track.fileName = (folder as NSString).appendingPathComponent(target.lastPathComponent)
+        }
+        guard (try? fm.moveItem(at: item.fileURL, to: target)) != nil else {
+            errorMessage = "“\(track.title)” geri yüklenemedi."
+            return
+        }
+        if track.hasArtwork { track.hasArtwork = (try? fm.moveItem(at: item.artworkURL, to: track.artworkURL)) != nil }
+        if !item.lyrics.isEmpty { LyricsStore.store(item.lyrics, trackID: track.id) }
+        tracks.append(track)
+        for i in playlists.indices where item.playlistIDs.contains(playlists[i].id) && !playlists[i].trackIDs.contains(track.id) {
+            playlists[i].trackIDs.append(track.id)
+        }
+        trash.forget(item)
         save()
     }
 
@@ -387,6 +416,7 @@ final class LibraryStore: ObservableObject {
         if (try? jpeg.write(to: track.artworkURL)) != nil {
             tracks[index].hasArtwork = true
             ArtworkCache.remove(track)
+            artworkChanged.send(track.id)
             save()
         }
     }
@@ -396,6 +426,7 @@ final class LibraryStore: ObservableObject {
         try? FileManager.default.removeItem(at: track.artworkURL)
         tracks[index].hasArtwork = false
         ArtworkCache.remove(track)
+        artworkChanged.send(track.id)
         save()
     }
 

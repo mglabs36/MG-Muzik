@@ -53,3 +53,11 @@ jobs:
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" ui.log | head -80
           mkdir -p shots; xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
           exit ${CODE:-0}
+
+      - name: Ekran görüntülerini sakla
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekranlar
+          path: shots
+          retention-days: 7

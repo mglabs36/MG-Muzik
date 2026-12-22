@@ -64,8 +64,7 @@ struct MiniPlayerView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: Color.black.opacity(0.12), radius: 8, y: 2)
+            .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
         }

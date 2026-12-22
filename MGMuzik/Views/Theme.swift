@@ -16,6 +16,18 @@ enum Theme {
     }
 }
 
+extension View {
+    /// iOS 26'da Liquid Glass, eski sürümlerde buzlu cam.
+    @ViewBuilder
+    func glass<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
+    }
+}
+
 @MainActor
 enum Haptics {
     static func tap() {

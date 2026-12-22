@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -18,8 +19,14 @@ struct MGMuzikApp: App {
                 .environmentObject(app.lyricsEmbedder)
                 .environmentObject(app.tagFixer)
                 .environmentObject(app.ui)
+                .environmentObject(app.updater)
                 .environmentObject(AppSettings.shared)
                 .onContinueUserActivity(SystemIntegration.handoffType) { app.system.continueListening($0) }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, let pick = SiriPick(id: id), app.play(pick) {
+                        app.ui.showPlayer = true
+                    }
+                }
         }
     }
 }

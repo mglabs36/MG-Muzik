@@ -21,7 +21,7 @@ final class Deck {
 }
 
 /// AVAudioEngine zinciri:
-/// güverteler → karışım → ekolayzer → yankı → sınırlayıcı → mono/denge → çıkış
+/// güverteler → karışım → vokal kısma → ekolayzer → yankı → sınırlayıcı → mono/denge → çıkış
 @MainActor
 final class AudioGraph {
     let engine = AVAudioEngine()
@@ -29,6 +29,7 @@ final class AudioGraph {
     let feed = VisualizerFeed()
 
     private let bus = AVAudioMixerNode()
+    private let vocal = VocalCutUnit.makeNode()
     private let equalizer = AVAudioUnitEQ(numberOfBands: EqualizerModel.maxBands)
     private let reverb = AVAudioUnitReverb()
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
@@ -45,8 +46,10 @@ final class AudioGraph {
     private var tapInstalled = false
 
     init() {
-        for node in [bus, equalizer, reverb, limiter, output] as [AVAudioNode] { engine.attach(node) }
-        engine.connect(bus, to: equalizer, format: format)
+        for node in [bus, vocal, equalizer, reverb, limiter, output] as [AVAudioNode] { engine.attach(node) }
+        engine.connect(bus, to: vocal, format: format)
+        engine.connect(vocal, to: equalizer, format: format)
+        vocal.bypass = true
         engine.connect(equalizer, to: reverb, format: format)
         engine.connect(reverb, to: limiter, format: format)
         engine.connect(limiter, to: output, format: format)
@@ -106,6 +109,12 @@ final class AudioGraph {
             band.bypass = source.kind.usesGain && source.gain == 0
         }
         equalizer.globalGain = Float(max(-24, model.headroom))
+    }
+
+    /// 0 kapalı, 1 en güçlü.
+    func apply(vocalCut amount: Double) {
+        (vocal.auAudioUnit as? VocalCutUnit)?.kernel.amount = Float(amount)
+        vocal.bypass = amount <= 0
     }
 
     func apply(reverb style: ReverbStyle, amount: Double) {

@@ -202,6 +202,9 @@ final class AppSettings: ObservableObject {
     @Published var dynamicTheme: Bool { didSet { save(dynamicTheme, "dynamicTheme") } }
     @Published var artworkAnimation: ArtworkAnimation { didSet { save(artworkAnimation, "artworkAnimation") } }
     @Published var artworkTransition: ArtworkTransitionStyle { didSet { save(artworkTransition, "artworkTransition") } }
+    @Published var waveformBar: Bool { didSet { save(waveformBar, "waveformBar") } }
+    @Published var homeOrder: [HomeSection] { didSet { UserDefaults.standard.set(homeOrder.map(\.rawValue), forKey: "mg.homeOrder") } }
+    @Published var homeHidden: Set<HomeSection> { didSet { UserDefaults.standard.set(homeHidden.map(\.rawValue), forKey: "mg.homeHidden") } }
     @Published var visualizer: VisualizerStyle { didSet { save(visualizer, "visualizer") } }
     /// Çalan kapaktan türetilen renk; yalnızca dinamik tema açıkken kullanılır.
     @Published var dynamicColor: Color?
@@ -218,12 +221,15 @@ final class AppSettings: ObservableObject {
     @Published var reverb: ReverbStyle { didSet { save(reverb, "reverb") } }
     @Published var reverbAmount: Double { didSet { save(reverbAmount, "reverbAmount") } }
 
+    /// 0 kapalı ... 1 en güçlü
+    @Published var vocalCut: Double { didSet { save(vocalCut, "vocalCut") } }
+
     // Çalma
     @Published var endlessPlay: Bool { didSet { save(endlessPlay, "endless") } }
     @Published var smartShuffle: Bool { didSet { save(smartShuffle, "smartShuffle") } }
     @Published var doubleTap: HeadphoneAction { didSet { save(doubleTap, "doubleTap") } }
     @Published var tripleTap: HeadphoneAction { didSet { save(tripleTap, "tripleTap") } }
-    @Published var liveActivity: Bool { didSet { save(liveActivity, "liveActivity") } }
+    @Published var liveActivity: Bool { didSet { save(liveActivity, "liveActivity2") } }
 
     // Sözler
     @Published var autoLyrics: Bool { didSet { save(autoLyrics, "autoLyrics") } }
@@ -250,6 +256,10 @@ final class AppSettings: ObservableObject {
         artworkAnimation = pick("artworkAnimation", .off)
         artworkTransition = pick("artworkTransition", .standard)
         visualizer = pick("visualizer", .off)
+        waveformBar = flag("waveformBar", true)
+        let order = (d.stringArray(forKey: "mg.homeOrder") ?? []).compactMap(HomeSection.init(rawValue:))
+        homeOrder = order + HomeSection.allCases.filter { !order.contains($0) }
+        homeHidden = Set((d.stringArray(forKey: "mg.homeHidden") ?? []).compactMap(HomeSection.init(rawValue:)))
         // Önceki sürümde geçişi 0 yaparak kapatmış olanlar kapalı başlar.
         let oldFade = number("crossfade", 6)
         transitionsEnabled = flag("transitions", oldFade >= 1)
@@ -261,11 +271,13 @@ final class AppSettings: ObservableObject {
         balance = number("balance", 0)
         reverb = pick("reverb", .off)
         reverbAmount = number("reverbAmount", 20)
+        vocalCut = min(1, max(0, number("vocalCut", 0)))
         endlessPlay = flag("endless", true)
         smartShuffle = flag("smartShuffle", true)
         doubleTap = pick("doubleTap", .next)
         tripleTap = pick("tripleTap", .previous)
-        liveActivity = flag("liveActivity", true)
+        // iOS çalan müziği adada kendisi de gösterir; ikisi yan yana durmasın diye kapalı başlar.
+        liveActivity = flag("liveActivity2", false)
         autoLyrics = flag("autoLyrics", true)
         embedLyrics = flag("embedLyrics", true)
         largeLyrics = flag("largeLyrics", false)

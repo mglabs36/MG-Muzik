@@ -8,6 +8,8 @@ struct ScrubBar: View {
     var track: Color = .white.opacity(0.25)
     var thickness: CGFloat = 5
     var showsTimes = true
+    /// Boş değilse çizgi yerine dalga formu çizilir (0...1).
+    var bars: [Float] = []
     /// Sürüklerken geçerli süreyi bildirir (nil = sürükleme yok).
     var onScrub: (Double?) -> Void = { _ in }
     let onSeek: (Double) -> Void
@@ -22,10 +24,16 @@ struct ScrubBar: View {
         VStack(spacing: 6) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(track)
-                    Capsule().fill(tint).frame(width: max(0, geo.size.width * fraction))
+                    if bars.isEmpty {
+                        Capsule().fill(track)
+                        Capsule().fill(tint).frame(width: max(0, geo.size.width * fraction))
+                    } else {
+                        WaveformShape(bars: bars).fill(track)
+                        WaveformShape(bars: bars).fill(tint)
+                            .mask(alignment: .leading) { Rectangle().frame(width: max(0, geo.size.width * fraction)) }
+                    }
                 }
-                .frame(height: origin == nil ? thickness : thickness * 2)
+                .frame(height: bars.isEmpty ? (origin == nil ? thickness : thickness * 2) : (origin == nil ? 32 : 40))
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .highPriorityGesture(
@@ -44,7 +52,7 @@ struct ScrubBar: View {
                 )
                 .animation(.easeOut(duration: 0.15), value: origin == nil)
             }
-            .frame(height: showsTimes ? 24 : 20)
+            .frame(height: bars.isEmpty ? (showsTimes ? 24 : 20) : 42)
 
             if showsTimes {
                 HStack {
@@ -63,6 +71,21 @@ struct ScrubBar: View {
         .accessibilityAdjustableAction { direction in
             onSeek(progress.time + (direction == .increment ? 10 : -10))
         }
+    }
+}
+
+private struct WaveformShape: Shape {
+    let bars: [Float]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let step = rect.width / CGFloat(bars.count), width = max(1, step * 0.6)
+        for (i, bar) in bars.enumerated() {
+            let height = max(width, rect.height * CGFloat(bar))
+            path.addRoundedRect(in: CGRect(x: CGFloat(i) * step + (step - width) / 2, y: rect.midY - height / 2, width: width, height: height),
+                                cornerSize: CGSize(width: width / 2, height: width / 2))
+        }
+        return path
     }
 }
 

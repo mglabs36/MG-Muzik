@@ -92,7 +92,7 @@ struct TrackEditSheet: View {
                 if isSaving {
                     ProgressView("Dosyaya yazılıyor…")
                         .padding(22)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
             .navigationTitle("Bilgileri Düzenle")

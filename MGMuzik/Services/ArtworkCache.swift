@@ -3,6 +3,7 @@ import UIKit
 enum ArtworkCache {
     private static let cache = NSCache<NSUUID, UIImage>()
     private static let tintCache = NSCache<NSUUID, UIColor>()
+    private static let accentCache = NSCache<NSUUID, UIColor>()
 
     static func image(for track: Track) -> UIImage? {
         guard track.hasArtwork else { return nil }
@@ -24,15 +25,20 @@ enum ArtworkCache {
 
     /// Düğme ve vurgularda kullanılan, okunaklı parlaklıkta canlı kapak rengi.
     static func accent(for track: Track) -> UIColor? {
+        let key = track.id as NSUUID
+        if let cached = accentCache.object(forKey: key) { return cached }
         guard let base = image(for: track)?.vividColor else { return nil }
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard base.getHue(&h, saturation: &s, brightness: &b, alpha: &a), s > 0.12 else { return nil }
-        return UIColor(hue: h, saturation: min(max(s, 0.5), 0.9), brightness: min(max(b, 0.7), 0.9), alpha: 1)
+        let color = UIColor(hue: h, saturation: min(max(s, 0.5), 0.9), brightness: min(max(b, 0.7), 0.9), alpha: 1)
+        accentCache.setObject(color, forKey: key)
+        return color
     }
 
     static func remove(_ track: Track) {
         let key = track.id as NSUUID
         cache.removeObject(forKey: key)
         tintCache.removeObject(forKey: key)
+        accentCache.removeObject(forKey: key)
     }
 }

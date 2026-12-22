@@ -96,10 +96,6 @@ final class ScreenTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(6)
         shot("13-ana-ekran-ada")
-        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
-        sleep(1)
-        shot("14-ada-genis")
     }
 
     func testNewScreens() {
@@ -179,5 +175,61 @@ final class ScreenTests: XCTestCase {
             shot("2\(i)-parcalanma-spektrum")
             usleep(130_000)
         }
+    }
+
+    func testVersion23() {
+        app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Karışık Çal"].waitForExistence(timeout: 40))
+        app.staticTexts["Karışık Çal"].firstMatch.tap()
+        sleep(2)
+        let edit = app.buttons["Ana Sayfayı Düzenle"].firstMatch
+        for _ in 0..<8 where !edit.isHittable { app.swipeUp() }
+        shot("40-ana-sayfa-alt")
+        edit.tap()
+        XCTAssertTrue(app.switches["Albümler"].waitForExistence(timeout: 5))
+        shot("41-ana-sayfa-duzeni")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        app.descendants(matching: .any)["mini-oynatici"].firstMatch.tap()
+        sleep(3)
+        shot("42-dalga-form")
+        app.buttons["Diğer işlemler"].tap()
+        sleep(1)
+        shot("43-menu")
+        app.buttons["Tam Ekran"].tap()
+        sleep(3)
+        shot("44-tam-ekran")
+        XCTAssertTrue(app.buttons["Tam ekrandan çık"].exists || app.windows.firstMatch.exists)
+        if !app.buttons["Tam ekrandan çık"].exists { app.windows.firstMatch.tap() }
+        app.buttons["Tam ekrandan çık"].tap()
+        sleep(2)
+        shot("45-geri-donus")
+        app.buttons["Kapat"].firstMatch.tap()
+        sleep(1)
+
+        app.tabBars.buttons["Ana Sayfa"].tap()
+        for _ in 0..<6 where !app.buttons["Ayarlar"].isHittable { app.swipeDown() }
+        app.buttons["Ayarlar"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Uygulama Simgesi"].firstMatch.tap()
+        sleep(1)
+        shot("46-simgeler")
+        app.buttons["Ateş"].tap()
+        sleep(3)
+        shot("47-simge-degisti")
+        let ok = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label IN {'OK', 'Tamam'}")).firstMatch
+        if ok.exists { ok.tap() } else if app.alerts.buttons.firstMatch.exists { app.alerts.buttons.firstMatch.tap() }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Bitti"].firstMatch.tap()
+
+        app.tabBars.buttons["Kitaplık"].tap()
+        app.staticTexts["İstatistikler"].firstMatch.tap()
+        app.staticTexts["Rozetler"].firstMatch.tap()
+        sleep(1)
+        shot("48-rozetler")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        shot("49-ana-ekran-tek-ada")
     }
 }

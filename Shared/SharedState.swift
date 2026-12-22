@@ -1,35 +1,77 @@
 import Foundation
 import ActivityKit
 
-/// Uygulama ile widget arasında paylaşılan "şimdi çalıyor" bilgisi.
-struct NowPlayingSnapshot: Codable, Equatable {
+/// Widget'ta gösterilen tek şarkı.
+struct SharedTrack: Codable, Equatable {
+    var id: String
     var title: String
     var artist: String
-    var isPlaying: Bool
     var isFavorite: Bool
     /// Vurgu rengi (0xRRGGBB)
     var color: Int
-    var updated: Date
+    var duration: Double
+}
 
-    static let empty = NowPlayingSnapshot(title: "MG Müzik", artist: "Çalan şarkı yok", isPlaying: false, isFavorite: false, color: 0x7D4DFA, updated: .distantPast)
+struct SharedList: Codable, Equatable {
+    var id: String
+    var name: String
+}
+
+/// Uygulama ile widget arasında paylaşılan "şimdi çalıyor" bilgisi.
+struct NowPlayingSnapshot: Codable, Equatable {
+    var track: SharedTrack?
+    var isPlaying = false
+    /// Çalan şarkının biteceği an; widget o anda sıradakine kendiliğinden geçer.
+    var ends: Date?
+    var next: [SharedTrack] = []
+    var lists: [SharedList] = []
+
+    static let empty = NowPlayingSnapshot()
+    static let defaultColor = 0x7D4DFA
+
+    var title: String { track?.title ?? "Çalan şarkı yok" }
+    var artist: String { track?.artist ?? "Oynat'a dokun, karışık çalsın" }
+    var color: Int { track?.color ?? Self.defaultColor }
+
+    /// Şu andan başlayarak, sıradaki şarkılara geçiş anlarıyla birlikte görünümler.
+    func timeline(from now: Date) -> [(date: Date, state: NowPlayingSnapshot)] {
+        var out = [(date: now, state: self)]
+        guard isPlaying, let ends else { return out }
+        var state = self, moment = ends
+        while let following = state.next.first {
+            state.track = following
+            state.next.removeFirst()
+            let at = moment
+            moment = moment.addingTimeInterval(max(1, following.duration))
+            state.ends = moment
+            if at <= now { out[0].state = state } else { out.append((at, state)) }
+        }
+        return out
+    }
 }
 
 enum SharedStore {
+    static let widgetKind = "NowPlaying"
+
     /// SideStore/AltStore yeniden imzalarken grup adını değiştirir ve gerçeğini Info.plist'e yazar.
     static var groupID: String {
         (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.first ?? "group.com.mgmuzik.app"
     }
 
     private static var folder: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) }
-    static var artworkURL: URL? { folder?.appendingPathComponent("artwork.jpg") }
 
-    static func save(_ snapshot: NowPlayingSnapshot, artwork: Data?) {
-        guard let folder else { return }
-        if let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: folder.appendingPathComponent("now.json"), options: .atomic)
-        }
-        if let artworkURL {
-            if let artwork { try? artwork.write(to: artworkURL, options: .atomic) } else { try? FileManager.default.removeItem(at: artworkURL) }
+    static func artworkURL(_ id: String) -> URL? { folder?.appendingPathComponent("kapak-\(id).jpg") }
+
+    static func save(_ snapshot: NowPlayingSnapshot) {
+        guard let folder, let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: folder.appendingPathComponent("now.json"), options: .atomic)
+    }
+
+    /// Artık gösterilmeyen şarkıların kapaklarını siler.
+    static func keepArtwork(of ids: Set<String>) {
+        guard let folder, let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for file in files where file.hasPrefix("kapak-") && !ids.contains(String(file.dropFirst(6).dropLast(4))) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
     }
 
@@ -42,6 +84,7 @@ enum SharedStore {
 
 struct MusicActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
+        var trackID: String
         var title: String
         var artist: String
         var isPlaying: Bool

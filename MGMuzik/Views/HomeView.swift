@@ -7,6 +7,7 @@ struct HomeView: View {
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var analysis: AnalysisStore
+    @EnvironmentObject private var updater: UpdateService
 
     @State private var mixes: [Mix] = []
 
@@ -34,12 +35,12 @@ struct HomeView: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 28) {
-                            heroCard
-                            mixRail
-                            trackRail("Son Çalınanlar", library.recentlyPlayed)
-                            trackRail("En Çok Çalınanlar", library.mostPlayed)
-                            trackRail("Yeni Eklenenler", library.recentlyAdded)
-                            albumRail
+                            if let release = updater.available { updateCard(release) }
+                            ForEach(appSettings.homeOrder.filter { !appSettings.homeHidden.contains($0) }) { section($0) }
+                            NavigationLink { HomeLayoutView() } label: {
+                                Label("Ana Sayfayı Düzenle", systemImage: "slider.horizontal.3").font(.subheadline.weight(.medium))
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .padding(.vertical, 8)
                     }
@@ -67,6 +68,36 @@ struct HomeView: View {
             }
         }
         .miniPlayerInset()
+    }
+
+    @ViewBuilder
+    private func section(_ section: HomeSection) -> some View {
+        switch section {
+        case .shuffle: heroCard
+        case .mixes: mixRail
+        case .recent: trackRail(section.title, library.recentlyPlayed)
+        case .most: trackRail(section.title, library.mostPlayed)
+        case .added: trackRail(section.title, library.recentlyAdded)
+        case .albums: albumRail
+        }
+    }
+
+    private func updateCard(_ release: UpdateService.Release) -> some View {
+        NavigationLink { UpdateView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.down.app.fill").font(.title2).foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Yeni sürüm hazır").font(.headline)
+                    Text("MG Müzik \(release.version)").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal)
     }
 
     private var heroCard: some View {

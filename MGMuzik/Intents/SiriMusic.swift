@@ -4,10 +4,10 @@ import UIKit
 
 /// “Hey Siri, MG Müzik'te Tarkan çal” gibi tek cümlelik istekler.
 /// Apple bunun için ücretli geliştirici hesabıyla verilen Siri yetkisini ister;
-/// yetki yalnızca Ad Hoc derlemesinde bulunur (MG_SIRI=YES), yetkisiz çağrı uygulamayı kapatır.
+/// yetki yalnızca Ad Hoc derlemesinde bulunur (MG_ADHOC=YES), yetkisiz çağrı uygulamayı kapatır.
 @MainActor
 enum SiriMusic {
-    static let isAvailable = Bundle.main.object(forInfoDictionaryKey: "MGSiri") as? String == "YES"
+    static let isAvailable = Bundle.main.object(forInfoDictionaryKey: "MGAdHoc") as? String == "YES"
     private static var cancellable: AnyCancellable?
 
     static func prepare(_ app: AppModel) {

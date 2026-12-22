@@ -45,7 +45,7 @@ jobs:
           BASE=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9]*\.[0-9]*\).*/\1/p' project.yml)
           xcodebuild archive -project MGMuzik.xcodeproj -scheme MGMuzik -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/MGMuzik.xcarchive \
-            MARKETING_VERSION="$BASE.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" MG_SIRI=YES \
+            MARKETING_VERSION="$BASE.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" MG_ADHOC=YES \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E "error:|fatal" build.log | sort -u | head -40; exit 1; }
           # Dışa aktarma, uygulama grubu yetkisini bu geçici imzadan okur.
@@ -104,7 +104,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("adhoc-"))) | .id' \
             | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           gh release create "adhoc-${{ github.run_number }}" MG-Muzik-adhoc.ipa --draft --title "Ad Hoc $VER" \
-            --notes "Kişisel sürüm, yayınlama: dosyanın içinde telefonun UDID'si var."
+            --notes "$(awk '/^## /{n++; next} n==1' YENILIKLER.md)"
 
       - name: Anahtarı sil
         if: always()

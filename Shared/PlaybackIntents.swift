@@ -2,7 +2,9 @@ import AppIntents
 import Foundation
 
 enum PlaybackCommand {
-    case toggle, next, previous, favorite
+    case toggle, next, previous, favorite, shuffleAll
+    case setPlaying(Bool)
+    case playlist(String)
 }
 
 /// Widget ve Canlı Etkinlik düğmeleri uygulama sürecinde çalışır; uygulama açılırken bu kancayı kurar.
@@ -45,6 +47,45 @@ struct FavoriteTrackIntent: AudioPlaybackIntent, LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         await PlaybackBridge.handler?(.favorite)
+        return .result()
+    }
+}
+
+/// Denetim Merkezi'ndeki oynat düğmesi.
+struct SetPlayingIntent: SetValueIntent, AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Oynatmayı Aç / Kapat"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Çalıyor") var value: Bool
+
+    func perform() async throws -> some IntentResult {
+        await PlaybackBridge.handler?(.setPlaying(value))
+        return .result()
+    }
+}
+
+struct ShuffleAllIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Tümünü Karışık Çal"
+    static var isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        await PlaybackBridge.handler?(.shuffleAll)
+        return .result()
+    }
+}
+
+/// Büyük widget'taki liste düğmeleri.
+struct PlayListButtonIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Widget Listesini Çal"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Liste") var list: String
+
+    init() {}
+    init(list: String) { self.list = list }
+
+    func perform() async throws -> some IntentResult {
+        await PlaybackBridge.handler?(.playlist(list))
         return .result()
     }
 }

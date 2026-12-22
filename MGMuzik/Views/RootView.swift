@@ -34,7 +34,7 @@ struct RootView: View {
             if library.isImporting {
                 ProgressView("İçe aktarılıyor…")
                     .padding(22)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .alert("Bilgi", isPresented: Binding(get: { library.errorMessage != nil }, set: { if !$0 { library.errorMessage = nil } })) {

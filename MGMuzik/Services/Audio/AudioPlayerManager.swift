@@ -122,6 +122,9 @@ final class AudioPlayerManager: ObservableObject {
         return Array(queue[(index + 1)...])
     }
 
+    /// Gerçek çalma sırasıyla bundan sonrakiler ("Sıradaki"ne eklenenler önce).
+    var upNext: [Track] { repeatMode == .one ? [] : userQueue + upcoming }
+
     private var anchorIndex: Int? {
         guard let anchorID else { return nil }
         return queue.firstIndex { $0.id == anchorID }
@@ -762,6 +765,7 @@ final class AudioPlayerManager: ObservableObject {
         graph.apply(equalizer)
         graph.apply(reverb: settings.reverb, amount: settings.reverbAmount)
         graph.apply(mono: settings.monoAudio, balance: settings.balance)
+        graph.apply(vocalCut: settings.vocalCut)
     }
 
     private func observeSettings() {
@@ -776,6 +780,7 @@ final class AudioPlayerManager: ObservableObject {
         on(settings.$reverbAmount) { $0.graph.apply(reverb: $0.settings.reverb, amount: $0.settings.reverbAmount) }
         on(settings.$monoAudio) { $0.graph.apply(mono: $0.settings.monoAudio, balance: $0.settings.balance) }
         on(settings.$balance) { $0.graph.apply(mono: $0.settings.monoAudio, balance: $0.settings.balance) }
+        on(settings.$vocalCut) { $0.graph.apply(vocalCut: $0.settings.vocalCut) }
         on(settings.$normalization) { $0.applyGain() }
         on(settings.$transitionsEnabled) { $0.cancelUpcoming() }
         on(settings.$transitionStyle) { $0.cancelUpcoming() }

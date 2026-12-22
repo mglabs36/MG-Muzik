@@ -16,6 +16,8 @@ final class AppModel {
     let lyricsEmbedder = LyricsEmbedder()
     let tagFixer = TagFixer()
     let ui = UIState()
+    let updater = UpdateService()
+    private let spotlight = SpotlightIndexer()
     private(set) lazy var system = SystemIntegration(app: self)
 
     private var settings: AppSettings { .shared }
@@ -42,6 +44,7 @@ final class AppModel {
         PlaybackBridge.handler = { [weak self] command in await self?.run(command) }
         _ = system
 
+        library.artworkChanged.sink { [weak self] in self?.system.forgetArtwork($0) }.store(in: &cancellables)
         library.trackChanged.sink { player.refresh($0) }.store(in: &cancellables)
         analysis.updated.sink { id in if player.currentTrack?.id == id { player.applyGain() } }.store(in: &cancellables)
         player.playEnded.sink { history.record($0) }.store(in: &cancellables)
@@ -69,20 +72,31 @@ final class AppModel {
     }
 
     private func run(_ command: PlaybackCommand) async {
+        let wasPlaying = player.isPlaying
         switch command {
-        case .toggle:
-            if player.currentTrack == nil, !library.tracks.isEmpty {
-                player.playAll(library.tracks.filter { !$0.isLongForm }, shuffled: true)
-            } else {
-                player.togglePlayPause()
-            }
+        case .toggle: startOrToggle()
+        case .setPlaying(let on): if on != player.isPlaying { startOrToggle() }
         case .next: player.next()
         case .previous: player.previous()
         case .favorite: player.perform(.favorite)
+        case .shuffleAll: play(.library, shuffled: true)
+        case .playlist(let id): if let id = UUID(uuidString: id) { play(.playlist(id)) }
         }
-        // Sesin gerçekten başlaması için sürecin biraz ayakta kalması gerekir.
-        try? await Task.sleep(nanoseconds: 400_000_000)
-        system.refresh()
+        await system.refresh()
+        // Ses yeni başlıyorsa sürecin biraz ayakta kalması gerekir; zaten çalıyorsa beklenmez.
+        if !wasPlaying, player.isPlaying { try? await Task.sleep(nanoseconds: 400_000_000) }
+    }
+
+    private func startOrToggle() {
+        if player.currentTrack == nil { play(.library, shuffled: true) } else { player.togglePlayPause() }
+    }
+
+    @discardableResult
+    func play(_ pick: SiriPick, shuffled: Bool? = nil) -> Bool {
+        let tracks = siriPicker.tracks(pick)
+        guard !tracks.isEmpty else { return false }
+        player.playAll(tracks, shuffled: shuffled ?? pick.shuffledByDefault)
+        return true
     }
 
     /// Uygulama ekranı ilk açıldığında.
@@ -93,6 +107,9 @@ final class AppModel {
         await reloadLyricsIndex()
         analyze()
         SiriMusic.prepare(self)
+        spotlight.start(self)
+        library.trash.purgeOld()
+        await updater.checkIfDue()
     }
 
     func becameActive() {

@@ -29,6 +29,9 @@ struct SettingsView: View {
                 systemSection
                 backupSection
                 Section {
+                    if UpdateService.isAvailable {
+                        NavigationLink { UpdateView() } label: { Label("Güncelleme", systemImage: "arrow.down.app") }
+                    }
                     NavigationLink { AboutView() } label: { Label("Hakkında", systemImage: "info.circle") }
                 }
             }
@@ -74,9 +77,12 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             }
             Toggle("Dinamik Renk Teması", isOn: $settings.dynamicTheme)
+            NavigationLink("Uygulama Simgesi") { AppIconView() }
+            NavigationLink("Ana Sayfa Düzeni") { HomeLayoutView() }
             Picker("Oynatıcı Arka Planı", selection: $settings.playerBackground) { ForEach(PlayerBackgroundStyle.allCases) { Text($0.title).tag($0) } }
             Picker("Animasyonlu Kapak", selection: $settings.artworkAnimation) { ForEach(ArtworkAnimation.allCases) { Text($0.title).tag($0) } }
             Picker("Kapak Geçiş Efekti", selection: $settings.artworkTransition) { ForEach(ArtworkTransitionStyle.allCases) { Text($0.title).tag($0) } }
+            Toggle("Dalga Formlu İlerleme Çubuğu", isOn: $settings.waveformBar)
             Picker("Ses Görselleştirme", selection: $settings.visualizer) { ForEach(VisualizerStyle.allCases) { Text($0.title).tag($0) } }
         } header: { Text("Görünüm") } footer: {
             Text("Dinamik tema açıkken düğme ve vurgu renkleri çalan albüm kapağından alınır.")
@@ -97,6 +103,11 @@ struct SettingsView: View {
                 LabeledContent("Yankı Miktarı") {
                     Slider(value: $settings.reverbAmount, in: 5...60, step: 1).accessibilityLabel("Yankı miktarı")
                 }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                LabeledContent("Vokal Kısma", value: settings.vocalCut == 0 ? "Kapalı" : "%\(Int(settings.vocalCut * 100))")
+                Slider(value: $settings.vocalCut, in: 0...1, step: 0.1).accessibilityLabel("Vokal kısma")
+                Text("Stereo kayıtlarda ortadaki sesi kısar. Sonuç şarkıya göre değişir, vokal tamamen kaybolmayabilir.").font(.caption).foregroundStyle(.secondary)
             }
             Picker("Ses Seviyesi Dengeleme", selection: $settings.normalization) { ForEach(NormalizationMode.allCases) { Text($0.title).tag($0) } }
             Toggle("Mono Ses", isOn: $settings.monoAudio)
@@ -171,10 +182,10 @@ struct SettingsView: View {
 
     private var systemSection: some View {
         Section {
-            Toggle("Canlı Etkinlik ve Dynamic Island", isOn: $settings.liveActivity)
+            Toggle("Ek Canlı Etkinlik (Dynamic Island)", isOn: $settings.liveActivity)
             ShortcutsLink().frame(maxWidth: .infinity)
         } header: { Text("Siri, Kısayollar ve Widget") } footer: {
-            Text("Siri'ye örneğin “MG Müzik ile bu şarkıyı beğen” veya “MG Müzik ile Tarkan çal” veya “MG Müzik ile Yol Müzikleri listesini çal” diyebilirsin. Widget eklemek için ana ekranda boş bir yere basılı tut.")
+            Text("Siri'ye örneğin “MG Müzik ile bu şarkıyı beğen” veya “MG Müzik ile Tarkan çal” veya “MG Müzik ile Yol Müzikleri listesini çal” diyebilirsin. Widget eklemek için ana ekranda boş bir yere basılı tut. Denetim Merkezi düğmeleri için Denetim Merkezi'ni açıp sol üstteki + simgesine dokun.\n\niOS çalan şarkıyı Dynamic Island'da zaten gösterir. Ek Canlı Etkinlik açılırsa adada iki simge görünür.")
         }
     }
 
@@ -184,6 +195,11 @@ struct SettingsView: View {
                 StatsView()
             } label: {
                 Label("Dinleme İstatistikleri", systemImage: "chart.bar.fill")
+            }
+            NavigationLink {
+                TrashView(trash: library.trash)
+            } label: {
+                Label("Son Silinenler", systemImage: "trash")
             }
             NavigationLink {
                 DuplicatesView()
@@ -394,6 +410,7 @@ struct AboutView: View {
             Section("Geliştirici") {
                 Text("MGLabs by Mahsun").font(.headline)
             }
+            if !UpdateService.isAvailable {
             Section {
                 Link(destination: Self.sideStoreLink) { Label("SideStore'a Kaynak Olarak Ekle", systemImage: "plus.app") }
                 Button { UIPasteboard.general.string = Self.source; copied = true } label: {
@@ -401,6 +418,7 @@ struct AboutView: View {
                 }
             } header: { Text("Güncellemeler") } footer: {
                 Text("Bir kez ekledikten sonra yeni sürümler SideStore'da görünür; IPA indirmen gerekmez.")
+            }
             }
             Section("Kullanılan Açık Kaynaklar") {
                 Text("Şarkı sözleri: LRCLIB, LRCMux, lyrics.ovh\nŞarkı bilgileri: MusicBrainz, Cover Art Archive, iTunes Arama")

@@ -8,6 +8,12 @@ struct MGWidgetBundle: WidgetBundle {
     var body: some Widget {
         NowPlayingWidget()
         MusicLiveActivity()
+        if #available(iOS 18.0, *) {
+            PlayControl()
+            NextControl()
+            ShuffleControl()
+            FavoriteControl()
+        }
     }
 }
 
@@ -18,10 +24,10 @@ extension Color {
 }
 
 private struct Cover: View {
+    var id: String?
     var color: Int
     var side: CGFloat
-    /// Canlı Etkinlik anında güncellendiği için kapak dosyası her çizimde okunur.
-    private var image: UIImage? { SharedStore.artworkURL.flatMap { UIImage(contentsOfFile: $0.path) } }
+    private var image: UIImage? { id.flatMap(SharedStore.artworkURL).flatMap { UIImage(contentsOfFile: $0.path) } }
 
     var body: some View {
         Group {
@@ -52,19 +58,34 @@ struct NowPlayingProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (NowPlayingEntry) -> Void) {
         completion(NowPlayingEntry(date: Date(), state: SharedStore.load()))
     }
+    /// Sıradaki şarkıların başlangıç anları önceden verilir; geçişte widget uygulamayı beklemez.
     func getTimeline(in context: Context, completion: @escaping (Timeline<NowPlayingEntry>) -> Void) {
-        completion(Timeline(entries: [NowPlayingEntry(date: Date(), state: SharedStore.load())], policy: .never))
+        let entries = SharedStore.load().timeline(from: Date()).map { NowPlayingEntry(date: $0.date, state: $0.state) }
+        completion(Timeline(entries: entries, policy: entries.count > 1 ? .atEnd : .never))
     }
 }
 
 struct NowPlayingWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "NowPlaying", provider: NowPlayingProvider()) { entry in
+        StaticConfiguration(kind: SharedStore.widgetKind, provider: NowPlayingProvider()) { entry in
             NowPlayingWidgetView(state: entry.state)
         }
         .configurationDisplayName("Şimdi Çalıyor")
-        .description("Çalan şarkıyı gösterir; oynat, duraklat ve atla.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+        .description("Çalan şarkıyı ve sıradakileri gösterir; oynat, duraklat ve atla.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
+/// Dokunur dokunmaz simge değişir; uygulamanın yanıtı beklenmez.
+private struct IconToggle: ToggleStyle {
+    let on: String
+    let off: String
+    var size: CGFloat = 20
+
+    func makeBody(configuration: Configuration) -> some View {
+        Image(systemName: configuration.isOn ? on : off).font(.system(size: size)).foregroundStyle(.white)
+            .frame(minWidth: 28, minHeight: 28)
+            .contentShape(Rectangle())
     }
 }
 
@@ -82,7 +103,7 @@ private struct NowPlayingWidgetView: View {
             .containerBackground(for: .widget) { AccessoryWidgetBackground() }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Label(state.isPlaying ? "Çalıyor" : "MG Müzik", systemImage: "music.note").font(.caption2)
+                Label("MG Müzik", systemImage: "music.note").font(.caption2)
                 Text(state.title).font(.headline).lineLimit(1)
                 Text(state.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -90,40 +111,112 @@ private struct NowPlayingWidgetView: View {
             .containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
             HStack(spacing: 14) {
-                Cover(color: state.color, side: 104)
+                Cover(id: state.track?.id, color: state.color, side: 112)
                 VStack(alignment: .leading, spacing: 3) {
+                    brand
                     titles
                     Spacer(minLength: 0)
-                    HStack(spacing: 22) {
-                        control(PreviousTrackIntent(), "backward.fill", "Önceki")
-                        control(TogglePlaybackIntent(), state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? "Duraklat" : "Oynat")
-                        control(NextTrackIntent(), "forward.fill", "Sonraki")
-                        Spacer(minLength: 0)
-                        control(FavoriteTrackIntent(), state.isFavorite ? "heart.fill" : "heart", "Beğen")
-                    }
+                    controls
                 }
-                .frame(maxHeight: 104)
+                .frame(maxHeight: 116)
             }
             .containerBackground(for: .widget) { background }
+        case .systemLarge:
+            large.containerBackground(for: .widget) { background }
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top) {
-                    Cover(color: state.color, side: 62)
+                    Cover(id: state.track?.id, color: state.color, side: 58)
                     Spacer()
-                    control(TogglePlaybackIntent(), state.isPlaying ? "pause.circle.fill" : "play.circle.fill", state.isPlaying ? "Duraklat" : "Oynat", size: 34)
+                    play(size: 34, circle: true)
                 }
                 Spacer(minLength: 0)
+                brand
                 titles
             }
             .containerBackground(for: .widget) { background }
         }
     }
 
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Cover(id: state.track?.id, color: state.color, side: 104)
+                VStack(alignment: .leading, spacing: 3) {
+                    brand
+                    titles
+                    Spacer(minLength: 0)
+                    controls
+                }
+                .frame(maxHeight: 104)
+            }
+            Rectangle().fill(.white.opacity(0.15)).frame(height: 1)
+            if state.next.isEmpty {
+                Text("Sırada şarkı yok").font(.caption).foregroundStyle(.white.opacity(0.6))
+            } else {
+                Text("SIRADAKİ").font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+                ForEach(Array(state.next.prefix(3).enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: 10) {
+                        Cover(id: item.id, color: item.color, side: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.title).font(.footnote.weight(.medium)).foregroundStyle(.white).lineLimit(1)
+                            Text(item.artist).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if !state.lists.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(state.lists.prefix(3), id: \.id) { list in
+                        Button(intent: PlayListButtonIntent(list: list.id)) {
+                            Label(list.name, systemImage: "play.fill")
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 6)
+                                .background(.white.opacity(0.14), in: Capsule())
+                                .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var brand: some View {
+        Label("MG Müzik", systemImage: "music.note")
+            .labelStyle(.titleAndIcon)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.65))
+    }
+
     private var titles: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(state.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.white)
+            Text(state.title).font(.subheadline.weight(.semibold)).lineLimit(family == .systemSmall ? 1 : 2).foregroundStyle(.white)
             Text(state.artist).font(.caption).lineLimit(1).foregroundStyle(.white.opacity(0.75))
         }
+        .invalidatableContent()
+    }
+
+    private var controls: some View {
+        HStack(spacing: 18) {
+            control(PreviousTrackIntent(), "backward.fill", "Önceki")
+            play(size: 24, circle: false)
+            control(NextTrackIntent(), "forward.fill", "Sonraki")
+            Spacer(minLength: 0)
+            Toggle(isOn: state.track?.isFavorite ?? false, intent: FavoriteTrackIntent()) { Text("Beğen") }
+                .toggleStyle(IconToggle(on: "heart.fill", off: "heart"))
+                .accessibilityLabel("Beğen")
+        }
+    }
+
+    private func play(size: CGFloat, circle: Bool) -> some View {
+        Toggle(isOn: state.isPlaying, intent: TogglePlaybackIntent()) { Text("Oynat") }
+            .toggleStyle(IconToggle(on: circle ? "pause.circle.fill" : "pause.fill", off: circle ? "play.circle.fill" : "play.fill", size: size))
+            .accessibilityLabel(state.isPlaying ? "Duraklat" : "Oynat")
     }
 
     private var background: some View {
@@ -133,10 +226,64 @@ private struct NowPlayingWidgetView: View {
         }
     }
 
-    private func control<I: AppIntent>(_ intent: I, _ icon: String, _ label: String, size: CGFloat = 20) -> some View {
-        Button(intent: intent) { Image(systemName: icon).font(.system(size: size)).foregroundStyle(.white) }
-            .buttonStyle(.plain)
-            .accessibilityLabel(label)
+    private func control<I: AppIntent>(_ intent: I, _ icon: String, _ label: String) -> some View {
+        Button(intent: intent) {
+            Image(systemName: icon).font(.system(size: 20)).foregroundStyle(.white)
+                .frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Denetim Merkezi, kilit ekranı ve Eylem Düğmesi (iOS 18+)
+
+@available(iOS 18.0, *)
+struct PlayStateProvider: ControlValueProvider {
+    let previewValue = false
+    func currentValue() async throws -> Bool { SharedStore.load().isPlaying }
+}
+
+@available(iOS 18.0, *)
+struct PlayControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "PlayControl", provider: PlayStateProvider()) { playing in
+            ControlWidgetToggle("MG Müzik", isOn: playing, action: SetPlayingIntent()) { on in
+                Label(on ? "Çalıyor" : "Duraklatıldı", systemImage: on ? "pause.fill" : "play.fill")
+            }
+            .tint(.purple)
+        }
+        .displayName("Oynat / Duraklat")
+    }
+}
+
+@available(iOS 18.0, *)
+struct NextControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "NextControl") {
+            ControlWidgetButton(action: NextTrackIntent()) { Label("Sonraki Şarkı", systemImage: "forward.fill") }
+        }
+        .displayName("Sonraki Şarkı")
+    }
+}
+
+@available(iOS 18.0, *)
+struct ShuffleControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ShuffleControl") {
+            ControlWidgetButton(action: ShuffleAllIntent()) { Label("Karışık Çal", systemImage: "shuffle") }
+        }
+        .displayName("Karışık Çal")
+    }
+}
+
+@available(iOS 18.0, *)
+struct FavoriteControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "FavoriteControl") {
+            ControlWidgetButton(action: FavoriteTrackIntent()) { Label("Şarkıyı Beğen", systemImage: "heart.fill") }
+        }
+        .displayName("Şarkıyı Beğen")
     }
 }
 
@@ -146,7 +293,7 @@ struct MusicLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MusicActivityAttributes.self) { context in
             HStack(spacing: 14) {
-                Cover(color: context.state.color, side: 60)
+                Cover(id: context.state.trackID, color: context.state.color, side: 60)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.state.title).font(.headline).lineLimit(1)
                     Text(context.state.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -161,7 +308,7 @@ struct MusicLiveActivity: Widget {
             .foregroundStyle(.white)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Cover(color: context.state.color, side: 52) }
+                DynamicIslandExpandedRegion(.leading) { Cover(id: context.state.trackID, color: context.state.color, side: 52) }
                 DynamicIslandExpandedRegion(.trailing) {
                     ActivityButton(intent: FavoriteTrackIntent(), icon: context.state.isFavorite ? "heart.fill" : "heart", label: "Beğen")
                 }
