@@ -71,6 +71,7 @@ struct ImmersiveView: View {
         .background { backdrop }
         .contentShape(Rectangle())
         .onTapGesture { reveal() }
+        .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .animation(.easeInOut(duration: 0.35), value: showControls)
@@ -81,8 +82,12 @@ struct ImmersiveView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            rotate(.landscapeRight)
             reveal()
+        }
+        .task {
+            // Sistem, ekran açılma canlandırması bitmeden gelen döndürme isteğini yok sayar.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if !Task.isCancelled { rotate(.landscapeRight) }
         }
         .onDisappear {
             hideTask?.cancel()
@@ -125,7 +130,10 @@ struct ImmersiveView: View {
     private func rotate(_ orientation: UIInterfaceOrientationMask) {
         guard UIDevice.current.userInterfaceIdiom == .phone,
               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in }
+        var top = scene.keyWindow?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        top?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { error in print("MGLOG döndürme", error.localizedDescription) }
     }
 }
 

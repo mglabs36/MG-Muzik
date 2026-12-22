@@ -34,7 +34,7 @@ struct BadgesView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(badge.title), \(badge.detail)")
         .accessibilityValue(badge.isEarned ? "Kazanıldı" : "Yüzde \(Int(badge.fraction * 100))")
