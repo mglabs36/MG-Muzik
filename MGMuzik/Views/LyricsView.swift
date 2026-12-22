@@ -98,6 +98,9 @@ struct LyricsView: View {
             }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
+                    if settings.embedLyrics {
+                        Task { _ = await LyricsEmbedder.embed(track, allowRemoval: true) }
+                    }
                     lyrics = LyricsStore.load(for: track)
                     loaded = true
                 }

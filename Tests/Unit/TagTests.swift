@@ -60,6 +60,46 @@ final class TagTests: XCTestCase {
         }
     }
 
+    /// Söz gömme: söz yazılıyor, diğer etiketler ve ses değişmiyor, ikinci yazma ve silme çalışıyor.
+    func testEmbedsLyrics() async throws {
+        let text = "Şu dağların ardı\nİçimde bir ışık\n\nÇok güzel öğle"
+        let cover = try Data(contentsOf: fixture("kapak.jpg"))
+        for name in ["v23.mp3", "v24.mp3", "bare.mp3", "normal.m4a", "faststart.m4a", "fragmented.m4a", "gercekte_m4a.mp3",
+                     "ses.flac", "ses.wav", "ses.aiff", "ses.aac"] {
+            let url = try fixture(name)
+            let tags = TagValues(title: "Ad", artist: "Sanatçı", album: "Albüm", genre: "Pop", year: "2001", trackNumber: "2", artwork: cover)
+            try await TagWriter.write(tags, to: url)
+            let before = try samples(url)
+            for words in ["eski söz", text] {
+                try await TagWriter.write(TagValues(lyrics: words, onlyLyrics: true), to: url)
+                var expected = tags
+                expected.lyrics = words
+                XCTAssertEqual(TagIO.read(url), expected, name)
+            }
+            // Etiket kaydı gömülü sözü silmemeli; aynı anda gelen iki yazma birbirini ezmemeli.
+            var renamed = tags
+            renamed.title = "Yeni Ad"
+            let edit = renamed
+            async let first: Void = TagWriter.write(edit, to: url)
+            async let second: Void = TagWriter.write(TagValues(lyrics: text + "\nson", onlyLyrics: true), to: url)
+            _ = try await (first, second)
+            renamed.lyrics = text + "\nson"
+            XCTAssertEqual(TagIO.read(url), renamed, name)
+            let after = try samples(url)
+            XCTAssertEqual(before.0, after.0, name)
+            XCTAssertEqual(before.1, after.1, name)
+            let system = try? await AVURLAsset(url: AudioAlias.url(for: url)).load(.lyrics)
+            print("MGLOG sistem sözü", name, (system ?? nil)?.count ?? 0, "beklenen", (text + "\nson").count)
+            let out = URL(fileURLWithPath: "/tmp/mgtag/soz-" + name)
+            try? FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: out)
+            try? FileManager.default.copyItem(at: url, to: out)
+            try await TagWriter.write(TagValues(lyrics: "", onlyLyrics: true), to: url)
+            XCTAssertNil(TagIO.read(url)?.lyrics, name)
+        }
+        XCTAssertEqual(LyricsEmbedder.plainText("[ti:x]\n[00:12.50]Bir\n[00:15.00]İki"), "Bir\nİki")
+    }
+
     func testClearingFieldsAndArtwork() async throws {
         let url = try fixture("normal.m4a")
         let cover = try Data(contentsOf: fixture("kapak.jpg"))

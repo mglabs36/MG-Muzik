@@ -24,6 +24,10 @@ struct TagValues: Sendable, Equatable {
     /// Yeni kapak (JPEG). nil ise kapağa dokunulmaz.
     var artwork: Data?
     var removeArtwork = false
+    /// Düz şarkı sözü. nil ise sözlere dokunulmaz, boş metin sözü siler.
+    var lyrics: String?
+    /// Yalnızca söz yazılır; diğer bütün etiketler olduğu gibi kalır.
+    var onlyLyrics = false
 }
 
 /// Dosyanın gerçek biçimi. Uzantıya değil içeriğe bakılır: ".mp3" adlı birçok dosyanın içi aslında M4A'dır.

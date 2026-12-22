@@ -8,7 +8,7 @@ iOS için şık ve hızlı bir müzik çalar (SwiftUI, iOS 17+). Cihazındaki se
 - Parametrik ekolayzer (10 banda kadar), yankı, mono, sol/sağ denge, parçaya veya albüme göre ses seviyesi dengeleme
 - Etiket düzenleme: başlık, sanatçı, albüm, tür, yıl, parça no ve kapak ses dosyasının içine yazılır (MP3, AAC, M4A/M4B/MP4, FLAC, WAV, AIFF)
 - Otomatik etiket düzeltme önerileri (iTunes Arama, MusicBrainz)
-- Şarkı sözleri (LRCLIB, LRCMux, lyrics.ovh, .lrc, gömülü), büyük metin ve telaffuz
+- Şarkı sözleri (LRCLIB, LRCMux, lyrics.ovh, .lrc, gömülü), büyük metin ve telaffuz; sözleri ses dosyasının içine gömme
 - Arama: şarkı, sanatçı, albüm, söz, tür, ruh hali
 - Kişisel mix'ler, geçmişe duyarlı karıştırma, sonsuz otomatik çalma
 - Mini oynatıcı ve kapakta kaydırma/dokunma hareketleri, animasyonlu kapak, geçiş efektleri, dinamik renk, spektrum ve osiloskop

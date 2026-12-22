@@ -47,6 +47,7 @@ enum LyricsService {
         await MainActor.run {
             NotificationCenter.default.post(name: .mgLyricsUpdated, object: track.id)
         }
+        if AppSettings.shared.embedLyrics { _ = await LyricsEmbedder.embed(track) }
         return .found(synced: found.synced)
     }
 
@@ -211,4 +212,67 @@ final class BulkLyricsDownloader: ObservableObject {
         run += 1
         isRunning = false
     }
+}
+
+/// Uygulamadaki sözleri düz metin olarak ses dosyalarının içine yazar. Zamanlı hâl uygulamada kalır.
+@MainActor
+final class LyricsEmbedder: ObservableObject {
+    enum Outcome { case written, already, noLyrics, failed }
+
+    @Published private(set) var isRunning = false
+    @Published private(set) var done = 0
+    @Published private(set) var total = 0
+    @Published private(set) var message: String?
+    private var task: Task<Void, Never>?
+
+    nonisolated static func plainText(_ raw: String) -> String {
+        LyricsStore.stripTimes(raw)
+            .replacingOccurrences(of: "<\\d+:\\d+(\\.\\d+)?>", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// `allowRemoval`: kullanıcı sözü bilerek sildiyse dosyadaki söz de silinir.
+    nonisolated static func embed(_ track: Track, allowRemoval: Bool = false) async -> Outcome {
+        let url = track.fileURL
+        let text = plainText(LyricsStore.raw(for: track))
+        if text.isEmpty, !allowRemoval { return .noLyrics }
+        let existing = await Task.detached(priority: .utility) { TagIO.read(url)?.lyrics ?? "" }.value
+        // Dosyadaki söz zaten aynıysa (zamanlı bile olsa) dokunulmaz.
+        if plainText(existing) == text { return .already }
+        do {
+            try await TagWriter.write(TagValues(lyrics: text, onlyLyrics: true), to: url)
+            return .written
+        } catch {
+            return .failed
+        }
+    }
+
+    func start(_ tracks: [Track]) {
+        guard !isRunning else { return }
+        let pending = tracks.filter { LyricsService.hasLyrics($0) }
+        done = 0
+        total = pending.count
+        message = nil
+        guard total > 0 else { message = "Gömülecek söz yok. Önce sözleri indir."; return }
+        isRunning = true
+        task = Task { [weak self] in
+            var written = 0, already = 0, failed = 0
+            for track in pending {
+                if Task.isCancelled { break }
+                switch await Self.embed(track) {
+                case .written: written += 1
+                case .already: already += 1
+                case .failed: failed += 1
+                case .noLyrics: break
+                }
+                self?.done += 1
+            }
+            self?.isRunning = false
+            self?.message = "\(written) şarkının sözü dosyasına yazıldı."
+                + (already > 0 ? " \(already) dosyada zaten vardı." : "")
+                + (failed > 0 ? " \(failed) dosyaya yazılamadı; bu dosyalar değişmedi." : "")
+        }
+    }
+
+    func cancel() { task?.cancel() }
 }

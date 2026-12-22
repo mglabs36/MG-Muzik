@@ -172,8 +172,28 @@ struct ID3Tag {
             genre: GenreNames.clean(value("TCON")),
             year: yearOnly(value("TDRC", "TYER", "TDRL", "TDOR")),
             trackNumber: value("TRCK"),
-            artwork: picture
+            artwork: picture,
+            lyrics: lyrics
         )
+    }
+
+    /// USLT: kodlama, 3 harfli dil, açıklama, ardından söz metni.
+    private var lyrics: String? {
+        for frame in frames where frame.id == "USLT" && frame.body.count > 5 {
+            let b = frame.body
+            var pos = 4
+            if b[0] == 1 || b[0] == 2 {
+                while pos + 1 < b.count, !(b[pos] == 0 && b[pos + 1] == 0) { pos += 2 }
+                pos += 2
+            } else {
+                while pos < b.count, b[pos] != 0 { pos += 1 }
+                pos += 1
+            }
+            guard pos < b.count else { continue }
+            let text = Self.text([b[0]] + Array(b[pos...]))
+            if !text.isEmpty { return text }
+        }
+        return nil
     }
 
     private var picture: Data? {
@@ -193,6 +213,20 @@ struct ID3Tag {
     // MARK: Yazma
 
     mutating func apply(_ values: TagValues) {
+        if let text = values.lyrics {
+            frames.removeAll { $0.id == "USLT" }
+            if !text.isEmpty {
+                var body: [UInt8]
+                if major == 4 {
+                    body = [3] + Array("tur".utf8) + [0] + Array(text.utf8)
+                } else {
+                    body = [1] + Array("tur".utf8) + [0xFF, 0xFE, 0, 0, 0xFF, 0xFE]
+                    for unit in text.utf16 { body += [UInt8(unit & 0xFF), UInt8(unit >> 8)] }
+                }
+                frames.append(Frame(id: "USLT", flags: [0, 0], body: body))
+            }
+        }
+        if values.onlyLyrics { return }
         var managed: Set<String> = ["TIT2", "TPE1", "TALB", "TCON", "TYER", "TDRC", "TRCK"]
         if values.artwork != nil || values.removeArtwork { managed.insert("APIC") }
         frames.removeAll { managed.contains($0.id) }
@@ -264,7 +298,7 @@ enum ID3File {
         var end = try FileCopy.size(input)
         guard end > start else { throw TagWriteError.failed("Dosyada ses verisi bulunamadı.") }
         // Sondaki eski ID3v1 etiketi yeni bilgilerle çelişmesin diye alınmaz.
-        if end - start > 128 {
+        if !values.onlyLyrics, end - start > 128 {
             try input.seek(toOffset: end - 128)
             if [UInt8](try input.read(upToCount: 3) ?? Data()) == [0x54, 0x41, 0x47] { end -= 128 }
         }
@@ -351,17 +385,17 @@ enum ChunkFile {
 
         for chunk in list {
             if chunk.id.lowercased() == "id3 " { continue }
-            if chunk.id == "LIST", !bigEndian, chunk.size >= 4 {
+            if chunk.id == "LIST", !bigEndian, !values.onlyLyrics, chunk.size >= 4 {
                 try input.seek(toOffset: chunk.offset)
                 if Bytes.fourCC(try FileCopy.exact(input, 4), 0) == "INFO" { continue }
             }
-            if ["NAME", "AUTH"].contains(chunk.id), bigEndian { continue }
+            if ["NAME", "AUTH"].contains(chunk.id), bigEndian, !values.onlyLyrics { continue }
             try output.write(contentsOf: Data(Bytes.fourCC(chunk.id) + number(chunk.size)))
             try FileCopy.copy(from: input, offset: chunk.offset, length: UInt64(chunk.size), to: output)
             if chunk.size & 1 == 1 { try output.write(contentsOf: Data([0])) }
         }
 
-        if !bigEndian {
+        if !bigEndian, !values.onlyLyrics {
             var info = Bytes.fourCC("INFO")
             for (id, text) in [("INAM", values.title), ("IART", values.artist), ("IPRD", values.album),
                                ("IGNR", values.genre), ("ICRD", values.year)] where !text.isEmpty {

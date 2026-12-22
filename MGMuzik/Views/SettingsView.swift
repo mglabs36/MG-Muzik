@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var analysis: AnalysisStore
     @EnvironmentObject private var bulkLyrics: BulkLyricsDownloader
+    @EnvironmentObject private var embedder: LyricsEmbedder
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
@@ -144,8 +145,20 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Toggle("Sözleri Dosyaya Göm", isOn: $settings.embedLyrics)
+            if embedder.isRunning {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: Double(embedder.done), total: Double(max(1, embedder.total)))
+                    Text("\(embedder.done) / \(embedder.total) dosya işlendi").font(.footnote).foregroundStyle(.secondary)
+                    Button("Durdur", role: .destructive) { embedder.cancel() }.buttonStyle(.borderless)
+                }
+            } else {
+                Button { embedder.start(library.tracks) } label: { Label("Tüm Sözleri Dosyalara Göm", systemImage: "square.and.arrow.down.on.square") }
+                    .disabled(bulkLyrics.isRunning)
+                if let message = embedder.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
         } header: { Text("Şarkı Sözleri") } footer: {
-            Text("Telaffuz, Latin harfli olmayan sözlerin (Japonca, Korece, Arapça, Rusça…) okunuşunu altına yazar. Sözler sırayla LRCLIB, LRCMux ve lyrics.ovh servislerinde aranır; şarkı ve sanatçı adı bu servislere gönderilir. Elle eklediğin sözlerin üzerine yazılmaz.")
+            Text("“Sözleri Dosyaya Göm” açıkken indirdiğin veya düzenlediğin sözler ses dosyasının içine düz metin olarak yazılır ve başka oynatıcılarda da görünür; sildiğin söz dosyadan da silinir. Akan (zamanlı) sözler MG Müzik içinde kalır.\n\nTelaffuz, Latin harfli olmayan sözlerin (Japonca, Korece, Arapça, Rusça…) okunuşunu altına yazar. Sözler sırayla LRCLIB, LRCMux ve lyrics.ovh servislerinde aranır; şarkı ve sanatçı adı bu servislere gönderilir. Elle eklediğin sözlerin üzerine yazılmaz.")
         }
     }
 

@@ -651,7 +651,7 @@ final class LibraryStore: ObservableObject {
             if (try? jpeg.write(to: artURL)) != nil { hasArtwork = true }
         }
 
-        if let text = lyricsText, !LyricsStore.hasSidecar(fileName: fileName) {
+        if let text = lyricsText ?? own?.lyrics, !LyricsStore.hasSidecar(fileName: fileName) {
             LyricsStore.store(text, trackID: id)
         }
 

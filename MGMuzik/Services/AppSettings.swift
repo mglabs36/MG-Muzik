@@ -227,6 +227,7 @@ final class AppSettings: ObservableObject {
 
     // Sözler
     @Published var autoLyrics: Bool { didSet { save(autoLyrics, "autoLyrics") } }
+    @Published var embedLyrics: Bool { didSet { save(embedLyrics, "embedLyrics") } }
     @Published var largeLyrics: Bool { didSet { save(largeLyrics, "largeLyrics") } }
     @Published var pronunciation: Bool { didSet { save(pronunciation, "pronunciation") } }
 
@@ -266,6 +267,7 @@ final class AppSettings: ObservableObject {
         tripleTap = pick("tripleTap", .previous)
         liveActivity = flag("liveActivity", true)
         autoLyrics = flag("autoLyrics", true)
+        embedLyrics = flag("embedLyrics", true)
         largeLyrics = flag("largeLyrics", false)
         pronunciation = flag("pronunciation", false)
     }

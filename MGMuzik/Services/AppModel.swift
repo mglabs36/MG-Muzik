@@ -12,6 +12,7 @@ final class AppModel {
     let history = HistoryStore()
     let search = SearchIndex()
     let bulkLyrics = BulkLyricsDownloader()
+    let lyricsEmbedder = LyricsEmbedder()
     let tagFixer = TagFixer()
     let ui = UIState()
     private(set) lazy var system = SystemIntegration(app: self)

@@ -3,7 +3,28 @@ import AVFoundation
 
 /// Bilgileri ses dosyasının kendisine yazar: önce geçici kopya, doğrulama, sonra tek adımda değiştirme.
 enum TagWriter {
+    /// Yazmalar sırayla yapılır: etiket kaydı ile söz gömme aynı dosyada birbirini ezmesin.
+    private actor Line {
+        private var last: Task<Void, Never>?
+
+        func run(_ work: @escaping @Sendable () async throws -> Void) async throws {
+            let previous = last
+            let task = Task<Void, Error> {
+                await previous?.value
+                try await work()
+            }
+            last = Task { _ = try? await task.value }
+            try await task.value
+        }
+    }
+
+    private static let line = Line()
+
     static func write(_ values: TagValues, to url: URL) async throws {
+        try await line.run { try await writeNow(values, to: url) }
+    }
+
+    private static func writeNow(_ values: TagValues, to url: URL) async throws {
         try await Task.detached(priority: .userInitiated) {
             let temp = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mg-tag-\(UUID().uuidString).\(url.pathExtension)")
@@ -19,7 +40,10 @@ enum TagWriter {
     }
 
     private static func validate(_ new: URL, against old: URL, values: TagValues) async throws {
-        guard let back = TagIO.read(new), back.title == values.title, back.artist == values.artist, back.album == values.album else {
+        // Yalnızca söz yazılırken diğer bilgilerin aynen kaldığı da denetlenir.
+        let expected = values.onlyLyrics ? (TagIO.read(old) ?? TagValues()) : values
+        guard let back = TagIO.read(new), back.title == expected.title, back.artist == expected.artist, back.album == expected.album,
+              values.lyrics == nil || (back.lyrics ?? "") == values.lyrics else {
             throw TagWriteError.failed("Yazılan bilgiler geri okunamadı; orijinal korundu.")
         }
         let before = await probe(old)

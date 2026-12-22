@@ -79,19 +79,22 @@ enum FlacFile {
             return ""
         }
         return TagValues(title: value("TITLE"), artist: value("ARTIST"), album: value("ALBUM"), genre: value("GENRE"),
-                         year: yearOnly(value("DATE", "YEAR")), trackNumber: value("TRACKNUMBER"), artwork: parsed.picture)
+                         year: yearOnly(value("DATE", "YEAR")), trackNumber: value("TRACKNUMBER"), artwork: parsed.picture,
+                         lyrics: value("LYRICS", "UNSYNCEDLYRICS").isEmpty ? nil : value("LYRICS", "UNSYNCEDLYRICS"))
     }
 
     static func rewrite(source: URL, destination: URL, values: TagValues) throws {
         let input = try FileHandle(forReadingFrom: source)
         defer { try? input.close() }
         var parsed = try parse(input)
-        let managed: Set<String> = ["TITLE", "ARTIST", "ALBUM", "GENRE", "DATE", "YEAR", "TRACKNUMBER"]
+        var managed: Set<String> = values.onlyLyrics ? [] : ["TITLE", "ARTIST", "ALBUM", "GENRE", "DATE", "YEAR", "TRACKNUMBER"]
+        if values.lyrics != nil { managed.formUnion(["LYRICS", "UNSYNCEDLYRICS"]) }
         parsed.comments.removeAll { managed.contains(key($0)) }
         for (name, text) in [("TITLE", values.title), ("ARTIST", values.artist), ("ALBUM", values.album),
-                             ("GENRE", values.genre), ("DATE", values.year), ("TRACKNUMBER", values.trackNumber)] where !text.isEmpty {
+                             ("GENRE", values.genre), ("DATE", values.year), ("TRACKNUMBER", values.trackNumber)] where !text.isEmpty && !values.onlyLyrics {
             parsed.comments.append("\(name)=\(text)")
         }
+        if let text = values.lyrics, !text.isEmpty { parsed.comments.append("LYRICS=\(text)") }
         if values.artwork != nil || values.removeArtwork { parsed.blocks.removeAll { $0.type == 6 } }
 
         var vorbis = Bytes.le32(parsed.vendor.utf8.count) + Array(parsed.vendor.utf8) + Bytes.le32(parsed.comments.count)

@@ -98,6 +98,7 @@ enum MP4File {
             case "\u{A9}ART": values.artist = text
             case "\u{A9}alb": values.album = text
             case "\u{A9}gen": values.genre = text
+            case "\u{A9}lyr": if !text.isEmpty { values.lyrics = text }
             case "gnre":
                 if p.count >= 2, values.genre.isEmpty { values.genre = GenreNames.clean(String((Int(p[0]) << 8 | Int(p[1])) - 1)) }
             case "\u{A9}day": values.year = yearOnly(text)
@@ -199,14 +200,17 @@ enum MP4File {
     }
 
     private static func ilst(_ old: [UInt8], _ values: TagValues) -> [UInt8] {
-        var managed: Set<String> = ["\u{A9}nam", "\u{A9}ART", "\u{A9}alb", "\u{A9}gen", "gnre", "\u{A9}day", "trkn"]
+        var managed: Set<String> = values.onlyLyrics ? [] : ["\u{A9}nam", "\u{A9}ART", "\u{A9}alb", "\u{A9}gen", "gnre", "\u{A9}day", "trkn"]
         if values.artwork != nil || values.removeArtwork { managed.insert("covr") }
+        if values.lyrics != nil { managed.insert("\u{A9}lyr") }
         var body: [UInt8] = []
         for item in boxes(old, in: 0..<old.count) where !managed.contains(item.type) { body += old[item.all] }
 
         func add(_ type: String, _ kind: Int, _ payload: [UInt8]) {
             body += box(type, box("data", Bytes.be32(kind) + [0, 0, 0, 0] + payload))
         }
+        if let text = values.lyrics, !text.isEmpty { add("\u{A9}lyr", 1, Array(text.utf8)) }
+        if values.onlyLyrics { return box("ilst", body) }
         for (type, text) in [("\u{A9}nam", values.title), ("\u{A9}ART", values.artist), ("\u{A9}alb", values.album),
                              ("\u{A9}gen", values.genre), ("\u{A9}day", values.year)] where !text.isEmpty {
             add(type, 1, Array(text.utf8))
