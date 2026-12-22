@@ -1,0 +1,36 @@
+name: Kurulum bağlantısı
+
+# Taslaktaki imzalı IPA için yaklaşık bir saat geçerli kurulum bildirimi üretir.
+# Kayıtlar herkese açık olduğundan bağlantılar ekrana yazılmaz.
+on:
+  push:
+    branches: [kurulum]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  baglanti:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, plistlib, re, subprocess, sys
+          R = "repos/" + os.environ["GITHUB_REPOSITORY"]
+          rels = json.loads(subprocess.check_output(["gh", "api", R + "/releases?per_page=100"]))
+          rel = next((r for r in rels if r["draft"] and r["tag_name"].startswith("adhoc-")), None)
+          if not rel: sys.exit("Taslak Ad Hoc sürümü yok.")
+          ipa = next(a for a in rel["assets"] if a["name"].endswith(".ipa"))
+          head = subprocess.run(["curl", "-sS", "-o", "/dev/null", "-D", "-", "-H", "Authorization: Bearer " + os.environ["GH_TOKEN"],
+                                 "-H", "Accept: application/octet-stream", ipa["url"]], capture_output=True, text=True).stdout
+          m = re.search(r"(?mi)^location: (\S+)", head)
+          if not m: sys.exit("İndirme bağlantısı alınamadı.")
+          plistlib.dump({"items": [{"assets": [{"kind": "software-package", "url": m[1]}], "metadata": {
+              "bundle-identifier": "com.mgmuzik.app", "bundle-version": rel["name"].split()[-1], "kind": "software", "title": "MG Müzik"}}]},
+              open("manifest.plist", "wb"))
+          subprocess.run(["gh", "release", "upload", rel["tag_name"], "manifest.plist", "--clobber", "-R", os.environ["GITHUB_REPOSITORY"]], check=True)
+          print("Hazır:", rel["name"])
+          PY
