@@ -106,9 +106,9 @@ final class SiriPlayHandler: NSObject, INPlayMediaIntentHandling {
         case .none: player.setRepeat(.off)
         default: break
         }
+        await app.system.refresh()
         // Sesin gerçekten başlaması için sürecin biraz ayakta kalması gerekir.
         try? await Task.sleep(nanoseconds: 400_000_000)
-        app.system.refresh()
         return true
     }
 }
