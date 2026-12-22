@@ -81,17 +81,26 @@ struct SiriPicker {
         case .artist: return findArtist(name, exact: false)
         case .album: return findAlbum(name, by: artist)
         case .genre: return genreOrMood(name)
-        case .song: return findSong(name, by: artist, exact: true) ?? findSong(name, by: artist, exact: false)
+        case .song:
+            if let hit = findSong(name, by: artist, exact: true) { return hit }
+            return findSong(name, by: artist, exact: false)
         case .any: break
         }
         if !artist.isEmpty {
-            return findSong(name, by: artist, exact: true) ?? findAlbum(name, by: artist) ?? findSong(name, by: artist, exact: false)
+            if let hit = findSong(name, by: artist, exact: true) { return hit }
+            if let hit = findAlbum(name, by: artist) { return hit }
+            return findSong(name, by: artist, exact: false)
         }
         // Tür belirtilmediyse önce adı birebir tutanlar, sonra benzeyenler.
-        return findList(name, exact: true) ?? findArtist(name, exact: true) ?? findSong(name, by: "", exact: true)
-            ?? library.albums.first { $0.name.searchKey == name }.map { .album($0.id) }
-            ?? genreOrMood(name) ?? findArtist(name, exact: false) ?? findSong(name, by: "", exact: false)
-            ?? findList(name, exact: false) ?? findAlbum(name, by: "")
+        if let hit = findList(name, exact: true) { return hit }
+        if let hit = findArtist(name, exact: true) { return hit }
+        if let hit = findSong(name, by: "", exact: true) { return hit }
+        if let album = library.albums.first(where: { same($0.name, name, exact: true) }) { return .album(album.id) }
+        if let hit = genreOrMood(name) { return hit }
+        if let hit = findArtist(name, exact: false) { return hit }
+        if let hit = findSong(name, by: "", exact: false) { return hit }
+        if let hit = findList(name, exact: false) { return hit }
+        return findAlbum(name, by: "")
     }
 
     func tracks(_ pick: SiriPick) -> [Track] {
@@ -142,19 +151,24 @@ struct SiriPicker {
 
     private func findArtist(_ name: String, exact: Bool) -> SiriPick? {
         if !exact, let hit = findArtist(name, exact: true) { return hit }
-        return library.artists.filter { same($0.name, name, exact: exact) }.max { $0.tracks.count < $1.tracks.count }.map { .artist($0.id) }
+        let hits: [Artist] = library.artists.filter { same($0.name, name, exact: exact) }
+        guard let best = hits.max(by: { $0.tracks.count < $1.tracks.count }) else { return nil }
+        return .artist(best.id)
     }
 
     private func findAlbum(_ name: String, by artist: String) -> SiriPick? {
-        let hits = library.albums.filter { a in
-            same(a.name, name, exact: false) && (artist.isEmpty || a.tracks.contains { same($0.artist, artist, exact: false) })
+        let hits: [Album] = library.albums.filter { a in
+            guard same(a.name, name, exact: false) else { return false }
+            return artist.isEmpty || a.tracks.contains { same($0.artist, artist, exact: false) }
         }
-        return (hits.first { same($0.name, name, exact: true) } ?? hits.first).map { .album($0.id) }
+        guard let best = hits.first(where: { same($0.name, name, exact: true) }) ?? hits.first else { return nil }
+        return .album(best.id)
     }
 
     private func findSong(_ name: String, by artist: String, exact: Bool) -> SiriPick? {
-        let hits = library.tracks.filter { t in
-            same(t.title, name, exact: exact) && (artist.isEmpty || same(t.artist, artist, exact: false))
+        let hits: [Track] = library.tracks.filter { t in
+            guard same(t.title, name, exact: exact) else { return false }
+            return artist.isEmpty || same(t.artist, artist, exact: false)
         }
         if let best = hits.max(by: { $0.playCount < $1.playCount }) { return .song(best.id) }
         guard !exact else { return nil }
@@ -165,7 +179,9 @@ struct SiriPicker {
     private func genreOrMood(_ name: String) -> SiriPick? {
         if let genre = library.genres.first(where: { same($0, name, exact: true) }) { return .genre(genre) }
         let words = name.split(separator: " ").map(String.init)
-        return Mood.allCases.first { mood in words.contains { w in w.count >= 3 && mood.keywords.contains { $0.hasPrefix(w) } } }
-            .map { .mood($0) }
+        for mood in Mood.allCases where words.contains(where: { w in w.count >= 3 && mood.keywords.contains { $0.hasPrefix(w) } }) {
+            return .mood(mood)
+        }
+        return nil
     }
 }
