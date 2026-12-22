@@ -14,7 +14,10 @@ final class SystemIntegration {
     private var activity: Activity<MusicActivityAttributes>?
     private var userActivity: NSUserActivity?
     private var last: NowPlayingSnapshot?
-    private var generation = 0
+    /// Kapağı ve rengi hazırlanmış şarkılar.
+    private var prepared: [UUID: Int] = [:]
+    private var preparing = Set<UUID>()
+    private var late: Task<Void, Never>?
     private var endTask: Task<Void, Never>?
 
     init(app: AppModel) {
@@ -26,57 +29,90 @@ final class SystemIntegration {
         player.nowPlayingChanged.merge(with: player.$currentTrack.map { _ in () }, player.$userQueue.map { _ in () },
                                        app.library.$playlists.map { _ in () })
             .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in Task { await self?.refresh() } }.store(in: &cancellables)
+            .sink { [weak self] _ in self?.refresh() }.store(in: &cancellables)
         AppSettings.shared.$liveActivity.dropFirst().receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in Task { await self?.refresh() } }.store(in: &cancellables)
+            .sink { [weak self] _ in self?.refresh() }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)
             .sink { [weak self] _ in self?.appWillClose() }.store(in: &cancellables)
     }
 
-    /// Widget'ın gördüğü bilgiyi yazar. Widget düğmeleri, sistem yeniden çizmeden önce bunun bitmesini bekler.
-    func refresh() async {
-        generation += 1
-        let mine = generation, player = app.player
+    /// Widget'ın gördüğü bilgiyi hemen yazar; kapağı hazır olmayan şarkı beklenmez, hazır olunca yeniden yazılır.
+    /// `fromWidget`: düğmeye widget'ta basıldıysa sistem widget'ı kendisi yeniler. Aynı anda ikinci istek
+    /// göndermek sıraya girip gecikme yaptığı için bizimki yalnızca yedek olarak sonradan gönderilir.
+    func refresh(fromWidget: Bool = false) {
+        let player = app.player
         let current = player.currentTrack.map { app.library.track($0.id) ?? $0 }
-        let upcoming = player.upNext.prefix(4).map { app.library.track($0.id) ?? $0 }
+        let shown = ([current].compactMap { $0 } + (current == nil ? [] : player.upNext.prefix(4).map { app.library.track($0.id) ?? $0 }))
         let fallback = UIColor(AppSettings.shared.accent.color).rgbValue
 
         var snapshot = NowPlayingSnapshot()
         snapshot.lists = app.library.playlists.filter { !$0.trackIDs.isEmpty }.prefix(3).map { SharedList(id: $0.id.uuidString, name: $0.name) }
-        if let current {
+        if current != nil {
             snapshot.isPlaying = player.isPlaying
             if player.isPlaying {
                 snapshot.ends = Date().addingTimeInterval(max(0, player.duration - player.progress.time) / max(0.5, Double(player.playbackRate)))
             }
-            // Kapaklar ana iş parçacığını bekletmeden küçültülür.
-            let items = await Task.detached(priority: .userInitiated) {
-                ([current] + upcoming).map { track in
-                    let id = track.id.uuidString
-                    if let url = SharedStore.artworkURL(id), !FileManager.default.fileExists(atPath: url.path),
-                       let small = ArtworkCache.image(for: track)?.thumbnail(300) { try? small.write(to: url, options: .atomic) }
-                    return SharedTrack(id: id, title: track.title, artist: track.artist, isFavorite: track.isFavorite,
-                                       color: ArtworkCache.accent(for: track)?.rgbValue ?? fallback, duration: track.duration)
-                }
-            }.value
-            guard mine == generation else { return }
+            let items = shown.map {
+                SharedTrack(id: $0.id.uuidString, title: $0.title, artist: $0.artist, isFavorite: $0.isFavorite,
+                            color: prepared[$0.id] ?? fallback, duration: $0.duration)
+            }
             snapshot.track = items[0]
             snapshot.next = Array(items.dropFirst())
         }
         if !isSame(snapshot, last) {
-            let changedTrack = snapshot.track != last?.track
+            let changedTrack = snapshot.track?.id != last?.track?.id
             last = snapshot
             SharedStore.save(snapshot)
-            SharedStore.keepArtwork(of: Set(([snapshot.track].compactMap { $0 } + snapshot.next).map(\.id)))
-            WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
-            if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "PlayControl") }
-            if changedTrack, let current { updateHandoff(current) }
+            if fromWidget {
+                late?.cancel()
+                late = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    if !Task.isCancelled { self?.reloadWidgets() }
+                }
+            } else {
+                reloadWidgets()
+            }
+            if changedTrack {
+                SharedStore.keepArtwork(of: Set(shown.map(\.id.uuidString)))
+                let ids = Set(shown.map(\.id))
+                prepared = prepared.filter { ids.contains($0.key) }
+                if let current { updateHandoff(current) }
+            }
         }
+        prepare(shown, fallback: fallback)
         if let current {
             updateActivity(current, snapshot.color)
         } else {
             endActivity()
             userActivity?.invalidate()
             userActivity = nil
+        }
+    }
+
+    private func reloadWidgets() {
+        late?.cancel()
+        WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "PlayControl") }
+    }
+
+    /// Çalan ve sıradaki şarkıların küçük kapaklarını arka planda önceden hazırlar.
+    private func prepare(_ tracks: [Track], fallback: Int) {
+        let missing = tracks.filter { prepared[$0.id] == nil && !preparing.contains($0.id) }
+        guard !missing.isEmpty else { return }
+        preparing.formUnion(missing.map(\.id))
+        Task { [weak self] in
+            let colors = await Task.detached(priority: .userInitiated) {
+                missing.map { track in
+                    if let url = SharedStore.artworkURL(track.id.uuidString), !FileManager.default.fileExists(atPath: url.path),
+                       let small = ArtworkCache.image(for: track)?.thumbnail(300) { try? small.write(to: url, options: .atomic) }
+                    return (track.id, ArtworkCache.accent(for: track)?.rgbValue ?? fallback)
+                }
+            }.value
+            guard let self else { return }
+            for (id, color) in colors { self.prepared[id] = color; self.preparing.remove(id) }
+            // Kapak yeni yazıldığı için bilgi aynı kalsa da widget bir kez daha çizilmeli.
+            self.last = nil
+            self.refresh()
         }
     }
 
@@ -90,6 +126,7 @@ final class SystemIntegration {
     /// Kapak değiştirilince widget eskisini göstermesin.
     func forgetArtwork(_ id: UUID) {
         if let url = SharedStore.artworkURL(id.uuidString) { try? FileManager.default.removeItem(at: url) }
+        prepared[id] = nil
         last = nil
     }
 
@@ -99,7 +136,7 @@ final class SystemIntegration {
         snapshot.isPlaying = false
         snapshot.ends = nil
         SharedStore.save(snapshot)
-        WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
+        reloadWidgets()
     }
 
     // MARK: Canlı Etkinlik

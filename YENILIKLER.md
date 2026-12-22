@@ -1,5 +1,8 @@
 # Yenilikler
 
+## 2.3 düzeltmesi
+- Widget'tan şarkı değiştirme, durdurma ve başlatma hızlandırıldı
+
 ## 2.3
 - Widget artık şarkı geçişini beklemeden gösterir; büyük widget'ta sıradaki şarkılar ve listeler var
 - Dynamic Island'da tek simge

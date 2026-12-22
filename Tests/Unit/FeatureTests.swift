@@ -143,4 +143,39 @@ final class FeatureTests: XCTestCase {
     func testHomeOrderKeepsNewSections() {
         XCTAssertEqual(Set(AppSettings.shared.homeOrder), Set(HomeSection.allCases))
     }
+
+    /// Widget düğmesi döndüğü anda widget'ın okuyacağı bilgi yeni olmalı; yoksa eski şarkı yeniden çizilir.
+    func testWidgetButtonsWriteStateBeforeReturning() async throws {
+        let app = AppModel.shared
+        for i in 0..<3 {
+            let url = Storage.musicDirectory.appendingPathComponent("widget-\(i).mp3")
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.copyItem(at: fixture("v24.mp3"), to: url)
+        }
+        await app.library.scanMusicFolder()
+        let songs = app.library.tracks.filter { $0.fileName.hasPrefix("widget-") }.sorted { $0.fileName < $1.fileName }
+        XCTAssertEqual(songs.count, 3)
+        app.player.playAll(songs, shuffled: false)
+        app.system.refresh()
+        try XCTSkipIf(SharedStore.load().track == nil, "Simülatörde ortak klasör yok")
+        let handler = try XCTUnwrap(PlaybackBridge.handler)
+
+        func press(_ command: PlaybackCommand) async -> Double {
+            let start = Date()
+            await handler(command)
+            return Date().timeIntervalSince(start) * 1000
+        }
+        var times = [await press(.next)]
+        XCTAssertEqual(SharedStore.load().track?.id, songs[1].id.uuidString)
+        times.append(await press(.next))
+        XCTAssertEqual(SharedStore.load().track?.id, songs[2].id.uuidString)
+        times.append(await press(.toggle))
+        XCTAssertFalse(SharedStore.load().isPlaying)
+        times.append(await press(.toggle))
+        XCTAssertTrue(SharedStore.load().isPlaying)
+        print("MGLOG widget düğmesi (ms)", times.map { Int($0) })
+        app.player.stop()
+        for song in songs { app.library.delete(song) }
+        app.library.trash.erase(app.library.trash.items.filter { $0.track.fileName.hasPrefix("widget-") })
+    }
 }

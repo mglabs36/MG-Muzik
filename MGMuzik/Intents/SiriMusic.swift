@@ -14,6 +14,11 @@ enum SiriMusic {
         guard cancellable == nil else { return }
         cancellable = app.library.$tracks.map { _ in () }.merge(with: app.library.$playlists.map { _ in () })
             .debounce(for: .seconds(3), scheduler: DispatchQueue.main)
+            // Her dinlemede değişen sayaçlar için değil, yalnızca adlar değişince; sık çağrılırsa düğmeler gecikir.
+            .compactMap { [weak app] _ in app.map { a in
+                Set(a.library.tracks.map(\.artist)).hashValue ^ a.library.playlists.map(\.name).hashValue
+            } }
+            .removeDuplicates()
             .sink { [weak app] _ in if let app { teach(app) } }
         guard isAvailable, INPreferences.siriAuthorizationStatus() == .notDetermined else { return }
         INPreferences.requestSiriAuthorization { _ in
@@ -106,7 +111,7 @@ final class SiriPlayHandler: NSObject, INPlayMediaIntentHandling {
         case .none: player.setRepeat(.off)
         default: break
         }
-        await app.system.refresh()
+        app.system.refresh()
         // Sesin gerçekten başlaması için sürecin biraz ayakta kalması gerekir.
         try? await Task.sleep(nanoseconds: 400_000_000)
         return true

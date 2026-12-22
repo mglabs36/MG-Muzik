@@ -72,7 +72,8 @@ final class AppModel {
     }
 
     private func run(_ command: PlaybackCommand) async {
-        let wasPlaying = player.isPlaying
+        // Sürecin ses başlayana ve bilgi yazılana kadar ayakta kalması istenir; düğme bunu beklemez.
+        keepAlive()
         switch command {
         case .toggle: startOrToggle()
         case .setPlaying(let on): if on != player.isPlaying { startOrToggle() }
@@ -82,9 +83,21 @@ final class AppModel {
         case .shuffleAll: play(.library, shuffled: true)
         case .playlist(let id): if let id = UUID(uuidString: id) { play(.playlist(id)) }
         }
-        await system.refresh()
-        // Ses yeni başlıyorsa sürecin biraz ayakta kalması gerekir; zaten çalıyorsa beklenmez.
-        if !wasPlaying, player.isPlaying { try? await Task.sleep(nanoseconds: 400_000_000) }
+        system.refresh(fromWidget: true)
+    }
+
+    private func keepAlive() {
+        var id = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            guard id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
+        }
+        id = UIApplication.shared.beginBackgroundTask(withName: "mg.komut") { finish() }
+        Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            finish()
+        }
     }
 
     private func startOrToggle() {

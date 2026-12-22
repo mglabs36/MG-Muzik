@@ -13,6 +13,14 @@ final class SpotlightIndexer {
         guard cancellable == nil, CSSearchableIndex.isIndexingAvailable() else { return }
         cancellable = app.library.$tracks.map { _ in () }.merge(with: app.library.$playlists.map { _ in () })
             .debounce(for: .seconds(4), scheduler: DispatchQueue.main)
+            // Dinleme sayacı gibi aramayı etkilemeyen değişiklikler atlanır.
+            .compactMap { [weak app] _ in app.map { a in
+                var hash = Hasher()
+                for t in a.library.tracks { hash.combine(t.id); hash.combine(t.title); hash.combine(t.artist); hash.combine(t.album); hash.combine(t.hasArtwork) }
+                for l in a.library.playlists { hash.combine(l.name); hash.combine(l.trackIDs.count) }
+                return hash.finalize()
+            } }
+            .removeDuplicates()
             .sink { [weak self, weak app] _ in if let app { self?.update(app.library) } }
     }
 
