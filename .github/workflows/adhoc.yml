@@ -1,0 +1,90 @@
+name: Ad Hoc
+
+# Uygulamayı ücretli Apple Developer hesabıyla imzalar.
+# İmzalı IPA telefonun UDID'sini içerdiği için bu iş akışı dosyayı herkese açık yere yüklemez.
+on:
+  push:
+    branches: [adhoc-deneme]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: adhoc
+
+jobs:
+  adhoc:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Apple hesabını hazırla
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          DEVICE_UDID: ${{ secrets.DEVICE_UDID }}
+        run: python3 scripts/apple_hazirla.py "$RUNNER_TEMP/asc.p8" com.mgmuzik.app com.mgmuzik.app.widgets
+
+      - name: Projeyi oluştur
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Derle
+        run: |
+          BASE=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9]*\.[0-9]*\).*/\1/p' project.yml)
+          xcodebuild archive -project MGMuzik.xcodeproj -scheme MGMuzik -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/MGMuzik.xcarchive \
+            MARKETING_VERSION="$BASE.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E "error:|fatal" build.log | sort -u | head -40; exit 1; }
+          # Dışa aktarma, uygulama grubu yetkisini bu geçici imzadan okur.
+          APP=build/MGMuzik.xcarchive/Products/Applications/MGMuzik.app
+          codesign -f -s - --entitlements Config/MGWidgets.entitlements "$APP/PlugIns/MGWidgets.appex"
+          codesign -f -s - --entitlements Config/MGMuzik.entitlements "$APP"
+
+      - name: Ad Hoc imzala
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, plistlib
+          plistlib.dump({"method": "release-testing", "signingStyle": "automatic", "teamID": os.environ["TEAM_ID"],
+                         "thinning": "<none>", "manageAppVersionAndBuildNumber": False}, open("export.plist", "wb"))
+          PY
+          xcodebuild -exportArchive -archivePath build/MGMuzik.xcarchive -exportPath build/adhoc \
+            -exportOptionsPlist export.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" \
+            -authenticationKeyID "$(printf %s "$ASC_KEY_ID" | tr -d '[:space:]')" \
+            -authenticationKeyIssuerID "$(printf %s "$ASC_ISSUER_ID" | tr -d '[:space:]')"
+
+      - name: İmzayı denetle
+        env:
+          DEVICE_UDID: ${{ secrets.DEVICE_UDID }}
+        run: |
+          mkdir check && unzip -q build/adhoc/*.ipa -d check
+          APP=check/Payload/MGMuzik.app
+          codesign --verify --deep --strict "$APP"
+          python3 - "$APP" <<'PY'
+          import os, plistlib, re, subprocess, sys
+          want = {u.upper() for u in re.split(r"[\s,;]+", os.environ["DEVICE_UDID"].strip())}
+          bad = False
+          for p in (sys.argv[1], sys.argv[1] + "/PlugIns/MGWidgets.appex"):
+              prof = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", p + "/embedded.mobileprovision"], stderr=subprocess.DEVNULL))
+              ent = plistlib.loads(subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", p], stderr=subprocess.DEVNULL))
+              dev = {u.upper() for u in prof.get("ProvisionedDevices", [])}
+              groups = ent.get("com.apple.security.application-groups")
+              print(os.path.basename(p), "| cihaz:", len(dev), "| telefonlar izinli:", want <= dev,
+                    "| gruplar:", groups, "| hata ayıklama:", ent.get("get-task-allow", False), "| bitiş:", prof["ExpirationDate"])
+              bad |= not want <= dev or not groups
+          sys.exit(bad)
+          PY
+
+      - name: Anahtarı sil
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"
