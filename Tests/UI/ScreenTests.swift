@@ -295,8 +295,8 @@ final class ScreenTests: XCTestCase {
             let start = Date()
             var line: [String] = []
             for i in 0..<14 {
-                let on = next.exists ? "\(next.value ?? "-")" : "yok"
-                let texts = home.staticTexts.allElementsBoundByIndex.map(\.label).filter { ["Gece Treni", "Sahil Yolu", "Uzun Yol", "Deneme Grubu - Yavaş Dalga"].contains($0) }
+                let on = home.switches.matching(NSPredicate(format: "label == 'Sonraki' AND value == '1'")).firstMatch.exists ? "1" : "0"
+                let texts = ["Gece Treni", "Sahil Yolu", "Uzun Yol", "Deneme Grubu - Yavaş Dalga"].filter { home.staticTexts[$0].exists }
                 line.append("\(Int(Date().timeIntervalSince(start) * 1000)):\(on):\(texts.joined(separator: "+"))")
                 if i == 0 { shot("7-\(name)") }
             }
