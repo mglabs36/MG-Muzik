@@ -31,13 +31,16 @@ jobs:
 
       - name: Simülatörü hazırla
         run: |
+          xcrun simctl list runtimes
           ID=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
+          import json,platform,sys
           d=json.load(sys.stdin)['devices']
-          c=[x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'] in ('iPhone 17','iPhone 16')]
-          print(c[-1])")
+          k=lambda r:[int(x) for x in r.split('iOS-')[1].split('-')]
+          c=[x['udid'] for r in sorted((r for r in d if 'iOS-' in r), key=k) for x in d[r] if x['name'] in ('iPhone 17','iPhone 16')]
+          # Intel Mac'te eski sistem sürümü çok daha hızlı açılır.
+          print(c[-1] if platform.machine()=='arm64' else c[0])")
           echo "SIM=$ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl boot "$ID"; (xcrun simctl bootstatus "$ID" -b & P=$!; for _ in $(seq 90); do kill -0 $P 2>/dev/null || exit 0; sleep 10; done; echo "Simülatör 15 dakikada açılmadı"; exit 1)
           xcrun simctl status_bar "$ID" override --time 9:41 || true
 
       - name: Birim testleri
