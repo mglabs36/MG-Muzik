@@ -5,8 +5,7 @@ on:
     inputs:
       runner:
         description: Mac türü (ARM yoğunsa Intel seç)
-        type: choice
-        options: [macos-latest, macos-15-intel]
+        type: string
         default: macos-latest
 
 jobs:
