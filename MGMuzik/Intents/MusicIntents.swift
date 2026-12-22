@@ -29,6 +29,34 @@ struct PlaylistQuery: EntityStringQuery {
     func suggestedEntities() async throws -> [PlaylistEntity] { all }
 }
 
+struct ArtistEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Sanatçı"
+    static var defaultQuery = ArtistQuery()
+
+    let id: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(id)") }
+}
+
+struct ArtistQuery: EntityStringQuery {
+    /// En çok şarkısı olandan başlayarak.
+    @MainActor
+    private var all: [ArtistEntity] {
+        AppModel.shared.library.artists.filter { $0.tracks[0].hasKnownArtist }
+            .sorted { $0.tracks.count > $1.tracks.count }.map { ArtistEntity(id: $0.id) }
+    }
+
+    @MainActor
+    func entities(for identifiers: [String]) async throws -> [ArtistEntity] { all.filter { identifiers.contains($0.id) } }
+
+    @MainActor
+    func entities(matching string: String) async throws -> [ArtistEntity] { all.filter { $0.id.searchKey.contains(string.searchKey) } }
+
+    /// Siri'nin tanıyacağı adların sayısı sınırlı olduğundan ilk 150 sanatçı verilir.
+    @MainActor
+    func suggestedEntities() async throws -> [ArtistEntity] { Array(all.prefix(150)) }
+}
+
 enum IntentProblem: Error, CustomLocalizedStringResourceConvertible {
     case emptyList, notFound, nothingPlaying
 
@@ -60,6 +88,24 @@ struct PlayPlaylistIntent: AudioPlaybackIntent {
         guard !tracks.isEmpty else { throw IntentProblem.emptyList }
         app.player.playAll(tracks, shuffled: shuffle)
         return .result(dialog: "\(list.name) çalıyor.")
+    }
+}
+
+struct PlayArtistIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "Sanatçıyı Çal"
+    static var description = IntentDescription("Seçtiğin sanatçının şarkılarını karışık çalar.")
+
+    @Parameter(title: "Sanatçı") var artist: ArtistEntity
+
+    static var parameterSummary: some ParameterSummary { Summary("\(\.$artist) çal") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let app = AppModel.shared
+        let tracks = app.siriPicker.tracks(.artist(artist.id))
+        guard !tracks.isEmpty else { throw IntentProblem.notFound }
+        app.player.playAll(tracks, shuffled: true)
+        return .result(dialog: "\(artist.id) çalıyor.")
     }
 }
 
@@ -127,6 +173,10 @@ struct MusicShortcuts: AppShortcutsProvider {
             "\(.applicationName) \(\.$playlist) çal",
             "\(.applicationName) ile çalma listesi çal"
         ], shortTitle: "Listeyi Çal", systemImageName: "music.note.list")
+        AppShortcut(intent: PlayArtistIntent(), phrases: [
+            "\(.applicationName) ile \(\.$artist) çal",
+            "\(.applicationName) ile \(\.$artist) şarkıları çal"
+        ], shortTitle: "Sanatçıyı Çal", systemImageName: "music.mic")
         AppShortcut(intent: LikeSongIntent(), phrases: [
             "\(.applicationName) ile bu şarkıyı beğen",
             "\(.applicationName) bu şarkıyı favorilere ekle"

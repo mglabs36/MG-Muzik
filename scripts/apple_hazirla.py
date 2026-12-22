@@ -72,6 +72,12 @@ for bid in bundle_ids:
     b = found[0] if found else api("POST", "bundleIds", {"data": {"type": "bundleIds", "attributes": {
         "identifier": bid, "name": bid.replace(".", " "), "platform": "IOS"}}})["data"]
     team = b["attributes"]["seedId"]
+    if bid == bundle_ids[0]:
+        have = {c["attributes"]["capabilityType"] for c in api("GET", f"bundleIds/{b['id']}/bundleIdCapabilities")["data"]}
+        if "SIRIKIT" not in have:
+            api("POST", "bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities", "attributes": {"capabilityType": "SIRIKIT"},
+                "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": b["id"]}}}}})
+            print("Siri yetkisi açıldı.")
     print(("Kimlik zaten var: " if found else "Kimlik oluşturuldu: ") + bid)
 
 if os.environ.get("GITHUB_ENV"):

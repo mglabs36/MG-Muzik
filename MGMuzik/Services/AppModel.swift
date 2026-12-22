@@ -92,6 +92,7 @@ final class AppModel {
         await library.scanMusicFolder()
         await reloadLyricsIndex()
         analyze()
+        SiriMusic.prepare(self)
     }
 
     func becameActive() {

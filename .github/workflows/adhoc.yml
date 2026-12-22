@@ -1,14 +1,14 @@
 name: Ad Hoc
 
 # Uygulamayı ücretli Apple Developer hesabıyla imzalar.
-# İmzalı IPA telefonun UDID'sini içerdiği için bu iş akışı dosyayı herkese açık yere yüklemez.
+# İmzalı IPA telefonun UDID'sini içerdiği için yalnızca repo sahibinin görebildiği taslak sürüme konur.
 on:
   push:
     branches: [adhoc-deneme]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency: adhoc
 
@@ -45,10 +45,11 @@ jobs:
           BASE=$(sed -n 's/^ *MARKETING_VERSION: *"\([0-9]*\.[0-9]*\).*/\1/p' project.yml)
           xcodebuild archive -project MGMuzik.xcodeproj -scheme MGMuzik -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/MGMuzik.xcarchive \
-            MARKETING_VERSION="$BASE.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            MARKETING_VERSION="$BASE.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" MG_SIRI=YES \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E "error:|fatal" build.log | sort -u | head -40; exit 1; }
           # Dışa aktarma, uygulama grubu yetkisini bu geçici imzadan okur.
+          /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.siri bool true' Config/MGMuzik.entitlements
           APP=build/MGMuzik.xcarchive/Products/Applications/MGMuzik.app
           codesign -f -s - --entitlements Config/MGWidgets.entitlements "$APP/PlugIns/MGWidgets.appex"
           codesign -f -s - --entitlements Config/MGMuzik.entitlements "$APP"
@@ -69,17 +70,6 @@ jobs:
             -authenticationKeyID "$(printf %s "$ASC_KEY_ID" | tr -d '[:space:]')" \
             -authenticationKeyIssuerID "$(printf %s "$ASC_ISSUER_ID" | tr -d '[:space:]')"
 
-      - name: Hata ayrıntısı
-        if: failure()
-        run: |
-          # Kayıtlar herkese açık olduğundan belirteç, e-posta ve cihaz kodları gizlenir.
-          find "${TMPDIR:-/tmp}" -name 'IDEDistribution*.log' -path '*xcdistributionlogs*' 2>/dev/null | while read -r f; do
-            echo "== $(basename "$f")"
-            grep -E 'https://|Status Code|"(detail|title|code|status)"|[A-Z]+ /|app-?[Gg]roup|APP_GROUPS|appGroup' "$f" \
-              | sed -E 's/eyJ[A-Za-z0-9_.-]+/<belirteç>/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<e-posta>/g; s/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}/<udid>/g' \
-              | cut -c1-300 | uniq | tail -80
-          done
-
       - name: İmzayı denetle
         env:
           DEVICE_UDID: ${{ secrets.DEVICE_UDID }}
@@ -98,9 +88,23 @@ jobs:
               groups = ent.get("com.apple.security.application-groups")
               print(os.path.basename(p), "| cihaz:", len(dev), "| telefonlar izinli:", want <= dev,
                     "| gruplar:", groups, "| hata ayıklama:", ent.get("get-task-allow", False), "| bitiş:", prof["ExpirationDate"])
+              if p.endswith(".app"):
+                  print("Siri yetkisi:", ent.get("com.apple.developer.siri"))
+                  bad |= not ent.get("com.apple.developer.siri")
               bad |= not want <= dev or not groups
           sys.exit(bad)
           PY
+
+      - name: Taslak sürüme koy (yalnızca repo sahibi görür)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv build/adhoc/*.ipa MG-Muzik-adhoc.ipa
+          VER=$(plutil -extract CFBundleShortVersionString raw check/Payload/MGMuzik.app/Info.plist)
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("adhoc-"))) | .id' \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "adhoc-${{ github.run_number }}" MG-Muzik-adhoc.ipa --draft --title "Ad Hoc $VER" \
+            --notes "Kişisel sürüm, yayınlama: dosyanın içinde telefonun UDID'si var."
 
       - name: Anahtarı sil
         if: always()

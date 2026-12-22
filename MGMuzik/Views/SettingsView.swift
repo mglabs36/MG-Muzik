@@ -174,7 +174,7 @@ struct SettingsView: View {
             Toggle("Canlı Etkinlik ve Dynamic Island", isOn: $settings.liveActivity)
             ShortcutsLink().frame(maxWidth: .infinity)
         } header: { Text("Siri, Kısayollar ve Widget") } footer: {
-            Text("Siri'ye örneğin “MG Müzik ile bu şarkıyı beğen” veya “MG Müzik ile Yol Müzikleri listesini çal” diyebilirsin. Widget eklemek için ana ekranda boş bir yere basılı tut.")
+            Text("Siri'ye örneğin “MG Müzik ile bu şarkıyı beğen” veya “MG Müzik ile Tarkan çal” veya “MG Müzik ile Yol Müzikleri listesini çal” diyebilirsin. Widget eklemek için ana ekranda boş bir yere basılı tut.")
         }
     }
 

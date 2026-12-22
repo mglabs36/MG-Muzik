@@ -1,5 +1,10 @@
 # Yenilikler
 
+## 2.2
+- Siri ile sanatçı çalma: "MG Müzik ile Tarkan çal"
+- Siri, çalma listesi ve sanatçı adlarını kitaplığından öğrenir
+- Ad Hoc sürümünde tek cümleyle şarkı, albüm, tür ve favori isteme
+
 ## 2.1
 - Tam yedek: sözler, kapaklar, dinleme geçmişi ve akıllı listeler de yedeklenir
 - "Sıradaki" listesi uygulama kapanınca hatırlanır

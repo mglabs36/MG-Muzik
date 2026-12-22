@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct MGMuzikApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let app = AppModel.shared
 
     var body: some Scene {

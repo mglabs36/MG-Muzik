@@ -274,4 +274,32 @@ final class LibraryTests: XCTestCase {
         guard case .failed = server.state else { return XCTFail("yanlış kod sınırı çalışmadı: \(server.state)") }
         server.stop()
     }
+
+    func testSiriPicksWhatWasAsked() {
+        let library = LibraryStore()
+        let savedTracks = library.tracks, savedLists = library.playlists
+        defer { library.tracks = savedTracks; library.playlists = savedLists }
+        var a = track("Kuzu Kuzu", artist: "Tarkan"), b = track("Şımarık", artist: "Tarkan"), c = track("Don't Stop", artist: "Işın Karaca")
+        a.album = "Karma"; a.genre = "Pop"; b.album = "Ölürüm Sana"; c.album = "Diğer"; c.isFavorite = true
+        library.tracks = [a, b, c]
+        let list = Playlist(id: UUID(), name: "Yol Müzikleri", trackIDs: [c.id, a.id], createdAt: Date(), coverStamp: nil)
+        library.playlists = [list]
+        let picker = SiriPicker(library: library, smartLists: [], search: SearchIndex(), analysis: [:])
+
+        XCTAssertEqual(picker.pick(SiriRequest(name: "tarkan")), .artist("Tarkan"))
+        XCTAssertEqual(picker.pick(SiriRequest(artist: "Tarkan'dan")), .artist("Tarkan"))
+        XCTAssertEqual(picker.pick(SiriRequest(name: "simarik", artist: "Tarkan")), .song(b.id))
+        XCTAssertEqual(picker.pick(SiriRequest(kind: .song, name: "Don’t Stop")), .song(c.id))
+        XCTAssertEqual(picker.pick(SiriRequest(name: "yol müzikleri")), .playlist(list.id))
+        XCTAssertEqual(picker.pick(SiriRequest(kind: .album, name: "karma")), .album("Karma"))
+        XCTAssertEqual(picker.pick(SiriRequest(name: "karma")), .album("Karma"))
+        XCTAssertEqual(picker.pick(SiriRequest(genres: ["pop"])), .genre("Pop"))
+        XCTAssertEqual(picker.pick(SiriRequest(name: "favorilerimi")), .favorites)
+        XCTAssertEqual(picker.pick(SiriRequest()), .library)
+        XCTAssertNil(picker.pick(SiriRequest(name: "olmayan bir şey")))
+        XCTAssertEqual(picker.tracks(.playlist(list.id)).map(\.id), [c.id, a.id])
+        for pick in [SiriPick.song(a.id), .playlist(list.id), .artist("A: B"), .mood(.sad), .favorites, .library] {
+            XCTAssertEqual(SiriPick(id: pick.id), pick)
+        }
+    }
 }

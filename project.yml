@@ -9,8 +9,10 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     # Yayın derlemesinde son basamak ve derleme numarası GitHub Actions tarafından her seferinde yükseltilir.
-    MARKETING_VERSION: "2.1.0"
+    MARKETING_VERSION: "2.2.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Siri yetkisi ücretli hesap ister; yalnızca Ad Hoc derlemesinde YES verilir.
+    MG_SIRI: "NO"
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
   MGMuzik:
@@ -36,6 +38,12 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        MGSiri: $(MG_SIRI)
+        NSSiriUsageDescription: "Siri'ye söylediğin şarkı, sanatçı veya listeyi çalabilmek için kullanılır."
+        INIntentsSupported: [INPlayMediaIntent]
+        INSupportedMediaCategories: [INMediaCategoryMusic]
+        INAlternativeAppNames:
+          - INAlternativeAppName: MG Muzik
         NSLocalNetworkUsageDescription: "Aynı Wi-Fi ağındaki bilgisayarından şarkı aktarabilmek için kullanılır."
         NSUserActivityTypes:
           - com.mgmuzik.app.listening
