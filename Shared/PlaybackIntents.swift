@@ -90,28 +90,31 @@ struct PlayListButtonIntent: AudioPlaybackIntent {
     }
 }
 
-/// Müzik zaten çalarken kullanılan widget düğmeleri. AudioPlaybackIntent'ten sonra iOS, sesin başlaması için
-/// yaklaşık üç saniye bekliyor ve widget'ı o süre boyunca yenilemiyor; bu tür beklemeden biter.
-/// Ses başlatmaya yetkisi olmadığından müzik dururken AudioPlaybackIntent'ler kullanılır.
-struct QuickCommandIntent: LiveActivityIntent {
-    enum Kind: String { case next, previous, pause, favorite }
-
+/// Müzik zaten çalarken kullanılan widget düğmeleri. Uygulamanın sürecinde çalışan komutlardan sonra iOS widget'ı
+/// yaklaşık üç saniye yenilemiyor (ölçüldü). Bu komut widget'ın kendi sürecinde çalışır, açık olan uygulamaya
+/// sinyal gönderir ve yanıtı gelir gelmez biter. Müzik dururken uygulama uykuda olabileceğinden kullanılmaz.
+struct QuickCommandIntent: AppIntent {
     static var title: LocalizedStringResource = "Widget Düğmesi"
     static var isDiscoverable = false
 
     @Parameter(title: "Komut") var command: String
 
     init() {}
-    init(_ kind: Kind) { command = kind.rawValue }
+    init(_ kind: QuickCommand) { command = kind.rawValue }
 
     func perform() async throws -> some IntentResult {
-        switch Kind(rawValue: command) {
-        case .next: await PlaybackBridge.handler?(.next)
-        case .previous: await PlaybackBridge.handler?(.previous)
-        case .pause: await PlaybackBridge.handler?(.setPlaying(false))
-        case .favorite: await PlaybackBridge.handler?(.favorite)
-        case nil: break
+        guard let kind = QuickCommand(rawValue: command) else { return .result() }
+        let before = QuickSignal.answer
+        QuickSignal.send(kind)
+        for _ in 0..<80 {
+            try? await Task.sleep(nanoseconds: 15_000_000)
+            if QuickSignal.answer != before { return .result() }
         }
+        // Yanıt yoksa uygulama kapanmıştır; widget bundan sonra uygulamayı uyandıran düğmeleri göstersin.
+        var state = SharedStore.load()
+        state.isPlaying = false
+        state.ends = nil
+        SharedStore.save(state)
         return .result()
     }
 }

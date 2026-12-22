@@ -42,6 +42,20 @@ final class AppModel {
         player.toggleFavorite = { id in if let track = library.track(id) { library.toggleFavorite(track) } }
 
         PlaybackBridge.handler = { [weak self] command in await self?.run(command) }
+        QuickSignal.listen { [weak self] quick in
+            guard let self else { return }
+            let command: PlaybackCommand
+            switch quick {
+            case .next: command = .next
+            case .previous: command = .previous
+            case .pause: command = .setPlaying(false)
+            case .favorite: command = .favorite
+            }
+            Task {
+                await self.run(command)
+                QuickSignal.confirm()
+            }
+        }
         _ = system
 
         library.artworkChanged.sink { [weak self] in self?.system.forgetArtwork($0) }.store(in: &cancellables)

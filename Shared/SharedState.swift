@@ -70,6 +70,7 @@ enum SharedStore {
 
     private static var folder: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) }
 
+    static func file(_ name: String) -> URL? { folder?.appendingPathComponent(name) }
     static func artworkURL(_ id: String) -> URL? { folder?.appendingPathComponent("kapak-\(id).jpg") }
 
     static func save(_ snapshot: NowPlayingSnapshot) {
