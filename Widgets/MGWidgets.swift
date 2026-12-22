@@ -27,7 +27,11 @@ private struct Cover: View {
     var id: String?
     var color: Int
     var side: CGFloat
-    private var image: UIImage? { id.flatMap(SharedStore.artworkURL).flatMap { UIImage(contentsOfFile: $0.path) } }
+    /// Sistem her görünümü resimleriyle birlikte saklar; küçük resim widget'ın daha çabuk yenilenmesini sağlar.
+    private var image: UIImage? {
+        id.flatMap(SharedStore.artworkURL).flatMap { UIImage(contentsOfFile: $0.path) }?
+            .preparingThumbnail(of: CGSize(width: side * 2.5, height: side * 2.5))
+    }
 
     var body: some View {
         Group {
@@ -60,7 +64,7 @@ struct NowPlayingProvider: TimelineProvider {
     }
     /// Sıradaki şarkıların başlangıç anları önceden verilir; geçişte widget uygulamayı beklemez.
     func getTimeline(in context: Context, completion: @escaping (Timeline<NowPlayingEntry>) -> Void) {
-        let entries = SharedStore.load().timeline(from: Date()).map { NowPlayingEntry(date: $0.date, state: $0.state) }
+        let entries = SharedStore.load().timeline(from: Date()).prefix(2).map { NowPlayingEntry(date: $0.date, state: $0.state) }
         completion(Timeline(entries: entries, policy: entries.count > 1 ? .atEnd : .never))
     }
 }
@@ -89,18 +93,81 @@ private struct IconToggle: ToggleStyle {
     }
 }
 
+/// Sonraki düğmesi. Sistem açık/kapalı iki görüntüyü de önceden çizip sakladığından, basılır basılmaz
+/// sıradaki şarkının görünümü bütün widget'ı kaplar; gerçek yenileme arkadan gelir.
+private struct NextStyle: ToggleStyle {
+    let preview: NowPlayingSnapshot?
+    let size: CGSize
+    let margins: EdgeInsets
+
+    func makeBody(configuration: Configuration) -> some View {
+        Image(systemName: "forward.fill").font(.system(size: 20)).foregroundStyle(.white)
+            .frame(minWidth: 28, minHeight: 28)
+            .contentShape(Rectangle())
+            .overlay {
+                if configuration.isOn, let preview {
+                    GeometryReader { geo in
+                        let at = geo.frame(in: .named("widget")).origin
+                        let full = CGSize(width: size.width + margins.leading + margins.trailing, height: size.height + margins.top + margins.bottom)
+                        NowPlayingWidgetView(state: preview, isPreview: true)
+                            .padding(margins)
+                            .frame(width: full.width, height: full.height)
+                            .background { WidgetBackdrop(color: preview.color) }
+                            .offset(x: -at.x - margins.leading, y: -at.y - margins.top)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+private struct WidgetBackdrop: View {
+    let color: Int
+    var body: some View {
+        ZStack {
+            Color.black
+            LinearGradient(colors: [Color(rgb: color).opacity(0.75), Color(rgb: color).opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+}
+
 private struct NowPlayingWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetContentMargins) private var margins
+    @Environment(\.widgetRenderingMode) private var rendering
     let state: NowPlayingSnapshot
+    /// Yalnızca görüntü: düğmeleri çalışmaz.
+    var isPreview = false
 
     var body: some View {
+        if isPreview {
+            content(size: .zero)
+        } else {
+            GeometryReader { geo in
+                content(size: geo.size).frame(width: geo.size.width, height: geo.size.height)
+            }
+            .coordinateSpace(name: "widget")
+            // Yeni bilgi solup belirmeden, doğrudan görünsün.
+            .contentTransition(.identity)
+            .transaction { $0.animation = nil }
+            .containerBackground(for: .widget) {
+                switch family {
+                case .accessoryCircular: AccessoryWidgetBackground()
+                case .accessoryRectangular: Color.clear
+                default: WidgetBackdrop(color: state.color)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(size: CGSize) -> some View {
         switch family {
         case .accessoryCircular:
             Button(intent: TogglePlaybackIntent()) {
                 Image(systemName: state.isPlaying ? "pause.fill" : "play.fill").font(.title2)
             }
             .buttonStyle(.plain)
-            .containerBackground(for: .widget) { AccessoryWidgetBackground() }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Label("MG Müzik", systemImage: "music.note").font(.caption2)
@@ -108,7 +175,6 @@ private struct NowPlayingWidgetView: View {
                 Text(state.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
             HStack(spacing: 14) {
                 Cover(id: state.track?.id, color: state.color, side: 112)
@@ -116,13 +182,12 @@ private struct NowPlayingWidgetView: View {
                     brand
                     titles
                     Spacer(minLength: 0)
-                    controls
+                    controls(size)
                 }
                 .frame(maxHeight: 116)
             }
-            .containerBackground(for: .widget) { background }
         case .systemLarge:
-            large.containerBackground(for: .widget) { background }
+            large(size)
         default:
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top) {
@@ -134,11 +199,10 @@ private struct NowPlayingWidgetView: View {
                 brand
                 titles
             }
-            .containerBackground(for: .widget) { background }
         }
     }
 
-    private var large: some View {
+    private func large(_ size: CGSize) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 Cover(id: state.track?.id, color: state.color, side: 104)
@@ -146,7 +210,7 @@ private struct NowPlayingWidgetView: View {
                     brand
                     titles
                     Spacer(minLength: 0)
-                    controls
+                    controls(size)
                 }
                 .frame(maxHeight: 104)
             }
@@ -198,41 +262,58 @@ private struct NowPlayingWidgetView: View {
             Text(state.title).font(.subheadline.weight(.semibold)).lineLimit(family == .systemSmall ? 1 : 2).foregroundStyle(.white)
             Text(state.artist).font(.caption).lineLimit(1).foregroundStyle(.white.opacity(0.75))
         }
-        .invalidatableContent()
     }
 
-    private var controls: some View {
+    private func controls(_ size: CGSize) -> some View {
         HStack(spacing: 18) {
             control(PreviousTrackIntent(), "backward.fill", "Önceki")
             play(size: 24, circle: false)
-            control(NextTrackIntent(), "forward.fill", "Sonraki")
+            if isPreview {
+                icon("forward.fill", 20)
+            } else {
+                Toggle(isOn: false, intent: NextTrackIntent()) { Text("Sonraki") }
+                    .toggleStyle(NextStyle(preview: rendering == .fullColor ? state.advanced : nil, size: size, margins: margins))
+                    .accessibilityLabel("Sonraki")
+            }
             Spacer(minLength: 0)
-            Toggle(isOn: state.track?.isFavorite ?? false, intent: FavoriteTrackIntent()) { Text("Beğen") }
-                .toggleStyle(IconToggle(on: "heart.fill", off: "heart"))
-                .accessibilityLabel("Beğen")
+            if isPreview {
+                icon(state.track?.isFavorite == true ? "heart.fill" : "heart", 20)
+            } else {
+                Toggle(isOn: state.track?.isFavorite ?? false, intent: FavoriteTrackIntent()) { Text("Beğen") }
+                    .toggleStyle(IconToggle(on: "heart.fill", off: "heart"))
+                    .accessibilityLabel("Beğen")
+            }
         }
     }
 
+    private func icon(_ name: String, _ size: CGFloat) -> some View {
+        Image(systemName: name).font(.system(size: size)).foregroundStyle(.white).frame(minWidth: 28, minHeight: 28)
+    }
+
+    @ViewBuilder
     private func play(size: CGFloat, circle: Bool) -> some View {
+        if isPreview {
+            icon(circle ? "pause.circle.fill" : "pause.fill", size)
+        } else {
+            livePlay(size: size, circle: circle)
+        }
+    }
+
+    private func livePlay(size: CGFloat, circle: Bool) -> some View {
         Toggle(isOn: state.isPlaying, intent: TogglePlaybackIntent()) { Text("Oynat") }
             .toggleStyle(IconToggle(on: circle ? "pause.circle.fill" : "pause.fill", off: circle ? "play.circle.fill" : "play.fill", size: size))
             .accessibilityLabel(state.isPlaying ? "Duraklat" : "Oynat")
     }
 
-    private var background: some View {
-        ZStack {
-            Color.black
-            LinearGradient(colors: [Color(rgb: state.color).opacity(0.75), Color(rgb: state.color).opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    @ViewBuilder
+    private func control<I: AppIntent>(_ intent: I, _ name: String, _ label: String) -> some View {
+        if isPreview {
+            icon(name, 20)
+        } else {
+            Button(intent: intent) { icon(name, 20).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label)
         }
-    }
-
-    private func control<I: AppIntent>(_ intent: I, _ icon: String, _ label: String) -> some View {
-        Button(intent: intent) {
-            Image(systemName: icon).font(.system(size: 20)).foregroundStyle(.white)
-                .frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 }
 

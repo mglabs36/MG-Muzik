@@ -47,9 +47,9 @@ final class AppModel {
         library.artworkChanged.sink { [weak self] in self?.system.forgetArtwork($0) }.store(in: &cancellables)
         library.trackChanged.sink { player.refresh($0) }.store(in: &cancellables)
         analysis.updated.sink { id in if player.currentTrack?.id == id { player.applyGain() } }.store(in: &cancellables)
-        player.playEnded.sink { history.record($0) }.store(in: &cancellables)
-        player.listeningRecorded.sink { library.addListening($0.0, seconds: $0.1) }.store(in: &cancellables)
-        player.trackStarted.sink { [weak self] id in self?.started(id) }.store(in: &cancellables)
+        player.playEnded.sink { [weak self] event in self?.whenIdle { history.record(event) } }.store(in: &cancellables)
+        player.listeningRecorded.sink { [weak self] item in self?.whenIdle { library.addListening(item.0, seconds: item.1) } }.store(in: &cancellables)
+        player.trackStarted.sink { [weak self] id in self?.whenIdle { self?.started(id) } }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: .mgLyricsUpdated)
             .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in Task { await self?.reloadLyricsIndex() } }.store(in: &cancellables)
@@ -60,6 +60,16 @@ final class AppModel {
                 self?.analyze()
             }.store(in: &cancellables)
         player.restore()
+    }
+
+    /// Arka plandayken sayaç ve geçmiş güncellemeleri biraz ertelenir: her biri görünmeyen ekranları da yeniden
+    /// hesaplattığından widget düğmesinin ve yeni şarkının başlamasının önüne geçiyordu.
+    private func whenIdle(_ work: @escaping @MainActor () -> Void) {
+        guard UIApplication.shared.applicationState == .background else { work(); return }
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            work()
+        }
     }
 
     private func started(_ id: UUID) {

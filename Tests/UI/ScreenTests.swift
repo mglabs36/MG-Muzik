@@ -235,4 +235,60 @@ final class ScreenTests: XCTestCase {
         sleep(4)
         shot("49-ana-ekran-tek-ada")
     }
+
+    /// Widget'ı ana ekrana ekler, düğmelere basar ve ekrana yansıma süresini ölçer.
+    func testWidget() {
+        app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Karışık Çal"].waitForExistence(timeout: 40))
+        app.staticTexts["Karışık Çal"].firstMatch.tap()
+        sleep(4)
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 2.5)
+        sleep(2)
+        shot("60-duzenleme")
+        let edit = home.buttons.matching(NSPredicate(format: "label IN {'Edit', 'Düzenle'}")).firstMatch
+        if edit.waitForExistence(timeout: 5) { edit.tap(); sleep(1) }
+        let add = home.buttons.matching(NSPredicate(format: "label IN {'Add Widget', 'Araç Takımı Ekle', 'Widget Ekle'}")).firstMatch
+        if add.waitForExistence(timeout: 5) { add.tap() }
+        sleep(4)
+        shot("61-galeri")
+        let search = home.searchFields.firstMatch
+        if search.waitForExistence(timeout: 5) { search.tap(); search.typeText("MG") }
+        sleep(3)
+        shot("62-arama")
+        let result = home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MG Müzik'")).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > 100 }
+        result?.tap()
+        sleep(3)
+        shot("63-secim")
+        home.swipeLeft()
+        sleep(2)
+        shot("64-orta-boy")
+        let confirm = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget' OR label CONTAINS 'Ekle'")).allElementsBoundByIndex.last { $0.isHittable }
+        confirm?.tap()
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        shot("65-widget")
+        let next = home.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sonraki'")).firstMatch
+        guard next.waitForExistence(timeout: 5) else { print("MGLOG widget bulunamadı", home.debugDescription.prefix(6000)); return XCTFail("widget eklenemedi") }
+        for round in 0..<3 {
+            let spot = next.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            spot.tap()
+            let start = Date()
+            for i in 0..<8 {
+                shot("7\(round)-\(i)-\(Int(Date().timeIntervalSince(start) * 1000))ms")
+                usleep(150_000)
+            }
+            sleep(3)
+            shot("7\(round)-9-son")
+        }
+        let play = home.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Duraklat', 'Oynat'}")).firstMatch
+        play.tap()
+        shot("80-durdur-hemen")
+        sleep(3)
+        shot("81-durdur-son")
+    }
 }

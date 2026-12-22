@@ -33,6 +33,16 @@ struct NowPlayingSnapshot: Codable, Equatable {
     var artist: String { track?.artist ?? "Oynat'a dokun, karışık çalsın" }
     var color: Int { track?.color ?? Self.defaultColor }
 
+    /// Sonraki düğmesine basılınca görünecek hâl.
+    var advanced: NowPlayingSnapshot? {
+        guard let following = next.first else { return nil }
+        var state = self
+        state.track = following
+        state.next.removeFirst()
+        state.isPlaying = true
+        return state
+    }
+
     /// Şu andan başlayarak, sıradaki şarkılara geçiş anlarıyla birlikte görünümler.
     func timeline(from now: Date) -> [(date: Date, state: NowPlayingSnapshot)] {
         var out = [(date: now, state: self)]
