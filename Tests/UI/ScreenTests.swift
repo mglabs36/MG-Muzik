@@ -274,17 +274,23 @@ final class ScreenTests: XCTestCase {
         shot("65-widget")
         let next = home.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sonraki'")).firstMatch
         guard next.waitForExistence(timeout: 5) else { print("MGLOG widget bulunamadı", home.debugDescription.prefix(6000)); return XCTFail("widget eklenemedi") }
-        for round in 0..<3 {
-            let spot = next.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            spot.tap()
+        // Bildirim gelirse widget'ı örtmesin.
+        sleep(6)
+        func press(_ label: String, _ round: Int) {
+            home.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+                .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let start = Date()
-            for i in 0..<8 {
+            for i in 0..<9 {
                 shot("7\(round)-\(i)-\(Int(Date().timeIntervalSince(start) * 1000))ms")
-                usleep(150_000)
+                usleep(60_000)
             }
-            sleep(3)
-            shot("7\(round)-9-son")
         }
+        // Sonraki, ardından ilk üç saniyede önceki (önizlemesi yok: gerçek yenileme süresi), sonra kuyruk sonuna kadar sonraki.
+        press("Sonraki", 0)
+        press("Sonraki", 1)
+        press("Önceki", 2)
+        sleep(2)
+        for round in 3..<6 { press("Sonraki", round); sleep(2) }
         let play = home.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Duraklat', 'Oynat'}")).firstMatch
         play.tap()
         shot("80-durdur-hemen")

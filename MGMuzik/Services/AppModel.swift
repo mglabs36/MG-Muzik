@@ -93,7 +93,7 @@ final class AppModel {
         case .shuffleAll: play(.library, shuffled: true)
         case .playlist(let id): if let id = UUID(uuidString: id) { play(.playlist(id)) }
         }
-        system.refresh(fromWidget: true)
+        system.refresh()
     }
 
     private func keepAlive() {

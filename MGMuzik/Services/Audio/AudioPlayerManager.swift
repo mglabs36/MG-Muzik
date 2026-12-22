@@ -123,7 +123,11 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     /// Gerçek çalma sırasıyla bundan sonrakiler ("Sıradaki"ne eklenenler önce).
-    var upNext: [Track] { repeatMode == .one ? [] : userQueue + upcoming }
+    var upNext: [Track] {
+        if repeatMode == .one { return [] }
+        let list = userQueue + upcoming
+        return list.isEmpty && repeatMode == .all && queue.count > 1 ? queue : list
+    }
 
     private var anchorIndex: Int? {
         guard let anchorID else { return nil }

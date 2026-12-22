@@ -17,7 +17,6 @@ final class SystemIntegration {
     /// Kapağı ve rengi hazırlanmış şarkılar.
     private var prepared: [UUID: Int] = [:]
     private var preparing = Set<UUID>()
-    private var late: Task<Void, Never>?
     private var endTask: Task<Void, Never>?
 
     init(app: AppModel) {
@@ -37,9 +36,7 @@ final class SystemIntegration {
     }
 
     /// Widget'ın gördüğü bilgiyi hemen yazar; kapağı hazır olmayan şarkı beklenmez, hazır olunca yeniden yazılır.
-    /// `fromWidget`: düğmeye widget'ta basıldıysa sistem widget'ı kendisi yeniler. Aynı anda ikinci istek
-    /// göndermek sıraya girip gecikme yaptığı için bizimki yalnızca yedek olarak sonradan gönderilir.
-    func refresh(fromWidget: Bool = false) {
+    func refresh(reload: Bool = true) {
         let player = app.player
         let current = player.currentTrack.map { app.library.track($0.id) ?? $0 }
         let shown = ([current].compactMap { $0 } + (current == nil ? [] : player.upNext.prefix(4).map { app.library.track($0.id) ?? $0 }))
@@ -63,15 +60,8 @@ final class SystemIntegration {
             let changedTrack = snapshot.track?.id != last?.track?.id
             last = snapshot
             SharedStore.save(snapshot)
-            if fromWidget {
-                late?.cancel()
-                late = Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    if !Task.isCancelled { self?.reloadWidgets() }
-                }
-            } else {
-                reloadWidgets()
-            }
+            // Düğme uygulamada çalıştığında sistem widget'ı kendiliğinden hep hemen yenilemiyor; istek burada gönderilir.
+            if reload { reloadWidgets() }
             if changedTrack {
                 SharedStore.keepArtwork(of: Set(shown.map(\.id.uuidString)))
                 let ids = Set(shown.map(\.id))
@@ -90,7 +80,6 @@ final class SystemIntegration {
     }
 
     private func reloadWidgets() {
-        late?.cancel()
         WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
         if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "PlayControl") }
     }
@@ -110,11 +99,12 @@ final class SystemIntegration {
             }.value
             guard let self else { return }
             for (id, color) in colors { self.prepared[id] = color; self.preparing.remove(id) }
-            // Kapak yeni yazıldığı için bilgi aynı kalsa da widget bir kez daha çizilmeli. Yalnızca sıradakilerin
-            // kapağı geldiyse acele edilmez; yoksa düğmeye basınca yapılan yenilemenin önüne geçer.
+            // Çalanın kapağı yeni yazıldıysa bilgi aynı kalsa da widget yeniden çizilir. Yalnızca sıradakilerin kapağı
+            // geldiyse yenileme istenmez; bir sonraki değişimde zaten görünür.
             let current = self.app.player.currentTrack?.id
-            self.last = nil
-            self.refresh(fromWidget: !colors.contains { $0.0 == current })
+            let isCurrent = colors.contains { $0.0 == current }
+            if isCurrent { self.last = nil }
+            self.refresh(reload: isCurrent)
         }
     }
 
