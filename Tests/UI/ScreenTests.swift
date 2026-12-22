@@ -283,23 +283,32 @@ final class ScreenTests: XCTestCase {
         guard next.waitForExistence(timeout: 5) else { print("MGLOG widget bulunamadı", home.debugDescription.prefix(6000)); return XCTFail("widget eklenemedi") }
         // Bildirim gelirse widget'ı örtmesin.
         sleep(6)
-        func press(_ label: String, _ round: Int) {
-            home.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-                .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            let start = Date()
-            for i in 0..<9 {
-                shot("7\(round)-\(i)-\(Int(Date().timeIntervalSince(start) * 1000))ms")
-                usleep(60_000)
-            }
+        // Düğmelerin yeri baştan alınır; gerçek kullanıcı gibi hep aynı noktaya basılır.
+        func spot(_ label: String) -> XCUICoordinate {
+            let f = home.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch.frame
+            print("MGLOG yer", label, f)
+            return home.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
         }
-        // Sonraki, ardından ilk üç saniyede önceki (önizlemesi yok: gerçek yenileme süresi), sonra kuyruk sonuna kadar sonraki.
-        press("Sonraki", 0)
-        press("Sonraki", 1)
-        press("Önceki", 2)
-        sleep(2)
-        for round in 3..<6 { press("Sonraki", round); sleep(2) }
-        let play = home.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Duraklat', 'Oynat'}")).firstMatch
-        play.tap()
+        let forward = spot("Sonraki"), back = spot("Önceki"), middle = spot("Duraklat")
+        func press(_ place: XCUICoordinate, _ name: String) {
+            place.tap()
+            let start = Date()
+            var line: [String] = []
+            for i in 0..<14 {
+                let on = next.exists ? "\(next.value ?? "-")" : "yok"
+                let texts = home.staticTexts.allElementsBoundByIndex.map(\.label).filter { ["Gece Treni", "Sahil Yolu", "Uzun Yol", "Deneme Grubu - Yavaş Dalga"].contains($0) }
+                line.append("\(Int(Date().timeIntervalSince(start) * 1000)):\(on):\(texts.joined(separator: "+"))")
+                if i == 0 { shot("7-\(name)") }
+            }
+            print("MGLOG", name, line.joined(separator: " | "))
+        }
+        press(forward, "sonraki1")
+        press(forward, "sonraki2")
+        press(forward, "sonraki3")
+        press(back, "onceki1")
+        press(back, "onceki2")
+        press(forward, "sonraki4")
+        middle.tap()
         shot("80-durdur-hemen")
         sleep(3)
         shot("81-durdur-son")

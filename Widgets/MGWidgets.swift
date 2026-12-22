@@ -116,6 +116,7 @@ private struct NextStyle: ToggleStyle {
                             .offset(x: -at.x - margins.leading, y: -at.y - margins.top)
                     }
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
     }
