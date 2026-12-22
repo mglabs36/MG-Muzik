@@ -110,9 +110,11 @@ final class SystemIntegration {
             }.value
             guard let self else { return }
             for (id, color) in colors { self.prepared[id] = color; self.preparing.remove(id) }
-            // Kapak yeni yazıldığı için bilgi aynı kalsa da widget bir kez daha çizilmeli.
+            // Kapak yeni yazıldığı için bilgi aynı kalsa da widget bir kez daha çizilmeli. Yalnızca sıradakilerin
+            // kapağı geldiyse acele edilmez; yoksa düğmeye basınca yapılan yenilemenin önüne geçer.
+            let current = self.app.player.currentTrack?.id
             self.last = nil
-            self.refresh()
+            self.refresh(fromWidget: !colors.contains { $0.0 == current })
         }
     }
 

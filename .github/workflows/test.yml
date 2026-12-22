@@ -8,7 +8,7 @@ on:
         type: string
         default: macos-latest
       only:
-        description: Yalnızca bu test (boşsa hepsi)
+        description: Yalnızca bu ekran testi; birim yazılırsa yalnızca birim testleri (boşsa hepsi)
         type: string
         default: ""
 
@@ -51,7 +51,7 @@ jobs:
           xcrun simctl status_bar "$ID" override --time 9:41 || true
 
       - name: Birim testleri
-        if: ${{ !inputs.only }}
+        if: ${{ !inputs.only || inputs.only == 'birim' }}
         run: |
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
             -destination "id=$SIM" -only-testing:MGTests -resultBundlePath unit.xcresult > unit.log 2>&1 || CODE=$?
@@ -59,7 +59,7 @@ jobs:
           exit ${CODE:-0}
 
       - name: Ekran testleri
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.only != 'birim' }}
         run: |
           python3 Tests/make_songs.py songs
           xcrun simctl uninstall "$SIM" com.mgmuzik.app || true
@@ -73,7 +73,7 @@ jobs:
           exit ${CODE:-0}
 
       - name: Ekran görüntülerini test-ekranlari dalına koy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.only != 'birim' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
