@@ -98,6 +98,7 @@ final class AppModel {
     private func run(_ command: PlaybackCommand) async {
         // Sürecin ses başlayana ve bilgi yazılana kadar ayakta kalması istenir; düğme bunu beklemez.
         keepAlive()
+        PressLog.mark(.received)
         switch command {
         case .toggle: startOrToggle()
         case .setPlaying(let on): if on != player.isPlaying { startOrToggle() }

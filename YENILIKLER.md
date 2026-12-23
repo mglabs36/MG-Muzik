@@ -1,5 +1,9 @@
 # Yenilikler
 
+## 2.3 düzeltmesi 2
+- Sıradaki ve önceki şarkının dosyası önceden açılır, şarkı daha çabuk başlar
+- Ayarlar → Güncelleme'de widget'ın gerçek süreleri görünür (sorunu bulmak için, geçici)
+
 ## 2.3 düzeltmesi
 - Widget'ta sonraki şarkı düğmeye dokunur dokunmaz görünür, isim artık titremez
 - Widget'taki sonraki, önceki, durdur ve beğen düğmeleri 3 saniyelik beklemeyi atlar

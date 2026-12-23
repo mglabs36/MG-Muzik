@@ -268,6 +268,7 @@ final class AudioPlayerManager: ObservableObject {
 
     /// Düzenlenen bilgileri sıradaki ve çalan şarkıya yansıtır.
     func refresh(_ track: Track) {
+        opened.removeAll()
         func update(_ list: inout [Track]) {
             for i in list.indices where list[i].id == track.id && list[i] != track { list[i] = track }
         }
@@ -308,6 +309,7 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     func trackRemoved(_ track: Track) {
+        opened.removeAll()
         if anchorID == track.id, currentTrack?.id != track.id, let i = anchorIndex {
             anchorID = i > 0 ? queue[i - 1].id : nil
         }
@@ -463,14 +465,14 @@ final class AudioPlayerManager: ObservableObject {
         updateNowPlaying()
 
         Task { [weak self] in
-            let source = await VoiceLoader.open(track.fileURL, duration: track.duration)
-            guard let self, token == self.loadToken else { return }
+            guard let source = await self?.source(for: track), let self, token == self.loadToken else { return }
             // Dosya açılırken kullanıcı ileri sarmış olabilir.
             self.voice = self.makeVoice(source, track: track, start: self.progress.time, end: nil)
             guard let voice = self.voice else { self.isPlaying = false; return }
             self.adopt(voice)
             if self.isPlaying {
                 voice.play()
+                PressLog.mark(.sound)
                 self.startTicker()
             }
             self.updateNowPlaying()
@@ -511,7 +513,25 @@ final class AudioPlayerManager: ObservableObject {
         return made
     }
 
+    /// Önceden açılmış dosyalar. Uzun MP3'lerin açılması saniyeyi bulabildiğinden sıradaki ve önceki şarkı hazır bekletilir.
+    private var opened: [String: Task<VoiceLoader.Source, Never>] = [:]
+
+    private func source(for track: Track) async -> VoiceLoader.Source {
+        // Açılmış dosya tek kez kullanılır; aynı nesneyi iki güverte okuyamaz.
+        if let ready = opened.removeValue(forKey: track.fileName) { return await ready.value }
+        return await VoiceLoader.open(track.fileURL, duration: track.duration)
+    }
+
+    private func openNeighbours() {
+        let wanted = [upNext.first, history.last].compactMap { $0 }.filter { $0.id != currentTrack?.id }
+        opened = opened.filter { item in wanted.contains { $0.fileName == item.key } }
+        for track in wanted where opened[track.fileName] == nil {
+            opened[track.fileName] = Task { await VoiceLoader.open(track.fileURL, duration: track.duration) }
+        }
+    }
+
     private func adopt(_ new: PlaybackVoice) {
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.openNeighbours() } }
         voice = new
         isDolby = new.isDolby
         if new.duration > 0 { duration = new.duration }
@@ -626,8 +646,7 @@ final class AudioPlayerManager: ObservableObject {
         let token = prepareToken
         upcomingItem = Upcoming(track: next.track, plan: plan, voice: nil, startHost: nil)
         Task { [weak self] in
-            let source = await VoiceLoader.open(next.track.fileURL, duration: next.track.duration)
-            guard let self, token == self.prepareToken else { return }
+            guard let source = await self?.source(for: next.track), let self, token == self.prepareToken else { return }
             guard let made = self.makeVoice(source, track: next.track, start: plan.inStart, end: nil) else { return }
             if plan.kind == .autoMix, plan.inRate != 1 { made.setRate(plan.inRate * Double(self.playbackRate)) }
             if plan.kind != .gapless { made.setFade(0) }
