@@ -46,6 +46,7 @@ final class SystemIntegration {
         snapshot.lists = app.library.playlists.filter { !$0.trackIDs.isEmpty }.prefix(3).map { SharedList(id: $0.id.uuidString, name: $0.name) }
         if current != nil {
             snapshot.isPlaying = player.isPlaying
+            if !player.isPlaying, QuickSignal.canStart { snapshot.awakeUntil = app.awakeUntil }
             if player.isPlaying {
                 snapshot.ends = Date().addingTimeInterval(max(0, player.duration - player.progress.time) / max(0.5, Double(player.playbackRate)))
             }
@@ -128,6 +129,7 @@ final class SystemIntegration {
         guard var snapshot = last else { return }
         snapshot.isPlaying = false
         snapshot.ends = nil
+        snapshot.awakeUntil = nil
         SharedStore.save(snapshot)
         reloadWidgets()
     }

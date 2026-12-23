@@ -18,7 +18,7 @@ struct TogglePlaybackIntent: AudioPlaybackIntent, LiveActivityIntent {
     static var description = IntentDescription("Müziği oynatır veya duraklatır.")
 
     func perform() async throws -> some IntentResult {
-        PressLog.press("uygulama")
+        PressLog.press("uygulama-toggle")
         await PlaybackBridge.handler?(.toggle)
         return .result()
     }
@@ -28,7 +28,7 @@ struct NextTrackIntent: AudioPlaybackIntent, LiveActivityIntent {
     static var title: LocalizedStringResource = "Sonraki Şarkı"
 
     func perform() async throws -> some IntentResult {
-        PressLog.press("uygulama")
+        PressLog.press("uygulama-next")
         await PlaybackBridge.handler?(.next)
         return .result()
     }
@@ -38,7 +38,7 @@ struct PreviousTrackIntent: AudioPlaybackIntent, LiveActivityIntent {
     static var title: LocalizedStringResource = "Önceki Şarkı"
 
     func perform() async throws -> some IntentResult {
-        PressLog.press("uygulama")
+        PressLog.press("uygulama-previous")
         await PlaybackBridge.handler?(.previous)
         return .result()
     }

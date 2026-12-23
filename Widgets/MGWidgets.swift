@@ -169,6 +169,8 @@ private struct NowPlayingWidgetView: View {
             Group {
                 if state.isPlaying {
                     Button(intent: QuickCommandIntent(.pause)) { Image(systemName: "pause.fill").font(.title2) }
+                } else if state.isAwake {
+                    Button(intent: QuickCommandIntent(.play)) { Image(systemName: "play.fill").font(.title2) }
                 } else {
                     Button(intent: TogglePlaybackIntent()) { Image(systemName: "play.fill").font(.title2) }
                 }
@@ -272,7 +274,7 @@ private struct NowPlayingWidgetView: View {
 
     private func controls(_ size: CGSize) -> some View {
         HStack(spacing: 18) {
-            if state.isPlaying {
+            if state.isAwake {
                 control(QuickCommandIntent(.previous), "backward.fill", "Önceki")
             } else {
                 control(PreviousTrackIntent(), "backward.fill", "Önceki")
@@ -282,7 +284,7 @@ private struct NowPlayingWidgetView: View {
                 icon("forward.fill", 20)
             } else {
                 Group {
-                    if state.isPlaying {
+                    if state.isAwake {
                         Toggle(isOn: false, intent: QuickCommandIntent(.next)) { Text("Sonraki") }
                     } else {
                         Toggle(isOn: false, intent: NextTrackIntent()) { Text("Sonraki") }
@@ -296,7 +298,7 @@ private struct NowPlayingWidgetView: View {
                 icon(state.track?.isFavorite == true ? "heart.fill" : "heart", 20)
             } else {
                 Group {
-                    if state.isPlaying {
+                    if state.isAwake {
                         Toggle(isOn: state.track?.isFavorite ?? false, intent: QuickCommandIntent(.favorite)) { Text("Beğen") }
                     } else {
                         Toggle(isOn: state.track?.isFavorite ?? false, intent: FavoriteTrackIntent()) { Text("Beğen") }
@@ -325,6 +327,8 @@ private struct NowPlayingWidgetView: View {
         Group {
             if state.isPlaying {
                 Toggle(isOn: true, intent: QuickCommandIntent(.pause)) { Text("Oynat") }
+            } else if state.isAwake {
+                Toggle(isOn: false, intent: QuickCommandIntent(.play)) { Text("Oynat") }
             } else {
                 Toggle(isOn: false, intent: TogglePlaybackIntent()) { Text("Oynat") }
             }

@@ -23,11 +23,16 @@ struct NowPlayingSnapshot: Codable, Equatable {
     var isPlaying = false
     /// Çalan şarkının biteceği an; widget o anda sıradakine kendiliğinden geçer.
     var ends: Date?
+    /// Müzik dururken uygulamanın bu ana dek uyanık kalacağı bilinir; o süre içinde hızlı düğmeler kullanılır.
+    var awakeUntil: Date?
     var next: [SharedTrack] = []
     var lists: [SharedList] = []
 
     static let empty = NowPlayingSnapshot()
     static let defaultColor = 0x7D4DFA
+
+    /// Uygulama şu an sinyal duyabilir mi
+    var isAwake: Bool { isPlaying || awakeUntil != nil }
 
     var title: String { track?.title ?? "Çalan şarkı yok" }
     var artist: String { track?.artist ?? "Oynat'a dokun, karışık çalsın" }
@@ -46,6 +51,12 @@ struct NowPlayingSnapshot: Codable, Equatable {
     /// Şu andan başlayarak, sıradaki şarkılara geçiş anlarıyla birlikte görünümler.
     func timeline(from now: Date) -> [(date: Date, state: NowPlayingSnapshot)] {
         var out = [(date: now, state: self)]
+        if !isPlaying, let awakeUntil {
+            var asleep = self
+            asleep.awakeUntil = nil
+            if awakeUntil <= now { out[0].state = asleep } else { out.append((awakeUntil, asleep)) }
+            return out
+        }
         guard isPlaying, let ends else { return out }
         var state = self, moment = ends
         while let following = state.next.first {

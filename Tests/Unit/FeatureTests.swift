@@ -24,6 +24,16 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(state.timeline(from: now).count, 1)
     }
 
+    func testPausedWidgetFallsBackWhenAppSleeps() {
+        let now = Date(timeIntervalSince1970: 1000)
+        let song = SharedTrack(id: "a", title: "a", artist: "", isFavorite: false, color: 0, duration: 100)
+        let state = NowPlayingSnapshot(track: song, isPlaying: false, awakeUntil: now.addingTimeInterval(20))
+        let line = state.timeline(from: now)
+        XCTAssertEqual(line.map { $0.date.timeIntervalSince(now) }, [0, 20])
+        XCTAssertEqual(line.map(\.state.isAwake), [true, false])
+        XCTAssertEqual(state.timeline(from: now.addingTimeInterval(30)).map(\.state.isAwake), [false])
+    }
+
     func testVocalCutRemovesCentreAndKeepsSides() {
         let rate = 48000.0, count = 48000
         func rms(_ x: ArraySlice<Float>) -> Float { sqrt(x.reduce(0) { $0 + $1 * $1 } / Float(x.count)) }
@@ -179,6 +189,12 @@ final class FeatureTests: XCTestCase {
         for _ in 0..<100 where QuickSignal.answer == answer { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertNotEqual(QuickSignal.answer, answer)
         XCTAssertFalse(SharedStore.load().isPlaying)
+        let second = QuickSignal.answer
+        QuickSignal.send(.play)
+        for _ in 0..<150 where QuickSignal.answer == second { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(QuickSignal.answer.hasPrefix("tamam"), QuickSignal.answer)
+        XCTAssertTrue(SharedStore.load().isPlaying)
+        XCTAssertTrue(app.player.isAudible)
         print("MGLOG widget düğmesi (ms)", times.map { Int($0) })
         app.player.stop()
         for song in songs { app.library.delete(song) }

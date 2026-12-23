@@ -1,7 +1,7 @@
 import Foundation
 
 enum QuickCommand: String, CaseIterable {
-    case next, previous, pause, favorite
+    case next, previous, pause, play, favorite
 }
 
 /// Widget ile çalan uygulama arasında anlık haberleşme (sistem genelindeki Darwin bildirimleri).
@@ -18,8 +18,18 @@ enum QuickSignal {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name(command) as CFString), nil, nil, true)
     }
 
-    static func confirm() {
-        if let answerFile { try? UUID().uuidString.write(to: answerFile, atomically: true, encoding: .utf8) }
+    /// `started`: ses istendiyse gerçekten başladı mı
+    static func confirm(started: Bool = true) {
+        if let answerFile { try? ((started ? "tamam " : "olmadi ") + UUID().uuidString).write(to: answerFile, atomically: true, encoding: .utf8) }
+    }
+
+    /// iOS bu telefonda sinyalle ses başlatmaya izin vermiyorsa bir daha denenmez, uygulamayı uyandıran düğme kullanılır.
+    static var canStart: Bool {
+        get { SharedStore.file("sinyalle-baslamaz").map { !FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        set {
+            guard let url = SharedStore.file("sinyalle-baslamaz") else { return }
+            if newValue { try? FileManager.default.removeItem(at: url) } else { try? Data().write(to: url) }
+        }
     }
 
     @MainActor private static var handler: ((QuickCommand) -> Void)?

@@ -182,9 +182,9 @@ final class AudioPlayerManager: ObservableObject {
 
     var isAudible: Bool { voice?.isAudible ?? false }
 
-    /// Oynat dendikten sonra ses gerçekten başlayana dek bekler, başlamadıysa yeniden dener (en çok 4 sn).
-    func waitUntilAudible() async {
-        for attempt in 0..<80 {
+    /// Oynat dendikten sonra ses gerçekten başlayana dek bekler, başlamadıysa yeniden dener (en çok `seconds`).
+    func waitUntilAudible(seconds: Double = 4) async {
+        for attempt in 0..<Int(seconds * 20) {
             guard isPlaying else { return }
             if let voice {
                 if voice.isAudible { PressLog.mark(.sound); return }

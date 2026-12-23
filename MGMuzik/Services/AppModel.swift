@@ -49,11 +49,19 @@ final class AppModel {
             case .next: command = .next
             case .previous: command = .previous
             case .pause: command = .setPlaying(false)
+            case .play: command = .setPlaying(true)
             case .favorite: command = .favorite
             }
             Task {
-                await self.run(command)
-                QuickSignal.confirm()
+                let wasPlaying = self.player.isPlaying
+                await self.run(command, patience: 0.9)
+                // Durmuşken basılan sonraki/önceki de ses başlatır; başlamadıysa bu yol bir daha kullanılmaz.
+                let failed = !wasPlaying && [.play, .next, .previous].contains(quick) && !self.player.isAudible
+                if failed {
+                    QuickSignal.canStart = false
+                    self.system.refresh()
+                }
+                QuickSignal.confirm(started: !failed)
             }
         }
         _ = system
@@ -77,6 +85,15 @@ final class AppModel {
                 Task { await self?.reloadLyricsIndex() }
                 self?.analyze()
             }.store(in: &cancellables)
+        player.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] playing in
+            guard let self else { return }
+            if playing { self.awakeUntil = nil } else if UIApplication.shared.applicationState != .active { self.stayAwake() }
+        }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in
+            guard let self, !self.player.isPlaying, self.player.currentTrack != nil else { return }
+            self.stayAwake()
+            self.system.refresh()
+        }.store(in: &cancellables)
         player.restore()
     }
 
@@ -99,7 +116,7 @@ final class AppModel {
         }
     }
 
-    private func run(_ command: PlaybackCommand) async {
+    private func run(_ command: PlaybackCommand, patience: Double = 4) async {
         // Sürecin ses başlayana ve bilgi yazılana kadar ayakta kalması istenir; düğme bunu beklemez.
         let wasPlaying = player.isPlaying
         keepAlive()
@@ -116,7 +133,15 @@ final class AppModel {
         }
         system.refresh()
         // iOS arka planda ses başlatma iznini yalnızca komut sürerken verir; ses gelmeden dönülürse müzik başlamaz.
-        if !wasPlaying, player.isPlaying { await player.waitUntilAudible() }
+        if !wasPlaying, player.isPlaying { await player.waitUntilAudible(seconds: patience) }
+    }
+
+    /// Müzik arka planda durunca iOS uygulamayı uyutmadan önce yarım dakika kadar süre tanır.
+    private(set) var awakeUntil: Date?
+
+    private func stayAwake() {
+        keepAlive(seconds: 28)
+        awakeUntil = Date().addingTimeInterval(24)
     }
 
     private func keepAlive(seconds: UInt64 = 25) {

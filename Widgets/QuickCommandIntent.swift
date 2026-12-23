@@ -16,10 +16,10 @@ struct QuickCommandIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         guard let kind = QuickCommand(rawValue: command) else { return .result() }
-        PressLog.press("widget")
+        PressLog.press("widget-" + command)
         let before = QuickSignal.answer
         QuickSignal.send(kind)
-        for _ in 0..<80 {
+        for _ in 0..<110 {
             try? await Task.sleep(nanoseconds: 15_000_000)
             if QuickSignal.answer != before { return .result() }
         }
@@ -27,6 +27,7 @@ struct QuickCommandIntent: AppIntent {
         var state = SharedStore.load()
         state.isPlaying = false
         state.ends = nil
+        state.awakeUntil = nil
         SharedStore.save(state)
         return .result()
     }

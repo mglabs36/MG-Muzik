@@ -1,5 +1,8 @@
 # Yenilikler
 
+## 2.4 düzeltmesi
+- Widget'ta durdurduktan sonraki yarım dakika içinde oynat, durdur ve sonraki düğmeleri anında çalışır; art arda basışlar yutulmaz
+
 ## 2.4
 - Widget: müzik durmuşken oynat ve sonraki düğmeleri artık ses başlayana dek bekler, başlamazsa yeniden dener
 - Widget'taki önceki düğmesi doğrudan önceki şarkıya geçer
