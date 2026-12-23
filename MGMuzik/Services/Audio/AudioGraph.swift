@@ -84,6 +84,7 @@ final class AudioGraph {
         do {
             try engine.start()
         } catch {
+            PressLog.note("motor hatası \((error as NSError).code)")
             return false
         }
         updateTap()

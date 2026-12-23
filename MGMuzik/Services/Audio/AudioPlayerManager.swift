@@ -157,7 +157,7 @@ final class AudioPlayerManager: ObservableObject {
 
     func play() {
         guard let track = currentTrack else { return }
-        try? AVAudioSession.sharedInstance().setActive(true)
+        do { try AVAudioSession.sharedInstance().setActive(true) } catch { PressLog.note("oturum hatası \((error as NSError).code)") }
         isPlaying = true
         if let voice {
             voice.play()

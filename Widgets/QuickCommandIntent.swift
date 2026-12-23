@@ -21,8 +21,9 @@ struct QuickCommandIntent: AppIntent {
         QuickSignal.send(kind)
         for _ in 0..<110 {
             try? await Task.sleep(nanoseconds: 15_000_000)
-            if QuickSignal.answer != before { return .result() }
+            if QuickSignal.answer != before { PressLog.note("yanıt geldi"); return .result() }
         }
+        PressLog.note("YANIT YOK")
         // Yanıt yoksa uygulama kapanmıştır; widget bundan sonra uygulamayı uyandıran düğmeleri göstersin.
         var state = SharedStore.load()
         state.isPlaying = false

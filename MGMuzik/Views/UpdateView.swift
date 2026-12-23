@@ -3,6 +3,7 @@ import SwiftUI
 struct UpdateView: View {
     @EnvironmentObject private var updater: UpdateService
     @State private var report = PressLog.report()
+    @State private var events = PressLog.events(24)
 
     var body: some View {
         Form {
@@ -29,7 +30,12 @@ struct UpdateView: View {
                 } else {
                     Text("Bu sürümden sonra widget'a henüz basılmadı.")
                 }
-                Button("Yenile") { report = PressLog.report() }
+                if !events.isEmpty {
+                    DisclosureGroup("Son olaylar") {
+                        ForEach(events, id: \.self) { Text($0).font(.caption2.monospaced()) }
+                    }
+                }
+                Button("Yenile") { report = PressLog.report(); events = PressLog.events(24) }
             } header: {
                 Text("Widget Süreleri")
             } footer: {
@@ -38,7 +44,7 @@ struct UpdateView: View {
         }
         .navigationTitle("Güncelleme")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { report = PressLog.report() }
+        .onAppear { report = PressLog.report(); events = PressLog.events(24) }
         .task { if updater.available == nil { await updater.check() } }
     }
 }

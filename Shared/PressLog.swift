@@ -25,7 +25,27 @@ enum PressLog {
         return (time, String(parts[1]))
     }
 
-    static func press(_ route: String) { write("\(Date().timeIntervalSince1970) \(route)", "basis") }
+    static func press(_ route: String) {
+        write("\(Date().timeIntervalSince1970) \(route)", "basis")
+        note("bas " + route)
+    }
+
+    /// Son olaylar, saatleriyle (en çok 60 satır). Widget ve uygulama ayrı dosyaya yazar ki birbirini ezmesin.
+    static func note(_ text: String) {
+        let place = Bundle.main.bundlePath.hasSuffix(".appex") ? "widget" : "uygulama"
+        let old = (read("olay-" + place) ?? "").split(separator: "\n").suffix(59).joined(separator: "\n")
+        write(old + "\n" + String(format: "%.3f ", Date().timeIntervalSince1970) + text, "olay-" + place)
+    }
+
+    static func events(_ count: Int) -> [String] {
+        let lines = ["widget", "uygulama"].flatMap { (read("olay-" + $0) ?? "").split(separator: "\n").map(String.init) }.sorted().suffix(count)
+        let format = DateFormatter()
+        format.dateFormat = "HH:mm:ss.SSS"
+        return lines.reversed().compactMap { line in
+            guard let gap = line.firstIndex(of: " "), let time = Double(line[..<gap]) else { return nil }
+            return format.string(from: Date(timeIntervalSince1970: time)) + line[gap...]
+        }
+    }
 
     /// Son basıştan sonraki ilk olay kaydedilir.
     static func mark(_ step: Step) {
