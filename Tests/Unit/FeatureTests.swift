@@ -185,12 +185,12 @@ final class FeatureTests: XCTestCase {
         XCTAssertTrue(SharedStore.load().isPlaying)
         // Widget sürecinden gelen sinyal de aynı işi yapar ve yanıtlanır.
         let answer = QuickSignal.answer
-        QuickSignal.send(.pause)
+        QuickSignal.send(.toggle)
         for _ in 0..<100 where QuickSignal.answer == answer { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertNotEqual(QuickSignal.answer, answer)
         XCTAssertFalse(SharedStore.load().isPlaying)
         let second = QuickSignal.answer
-        QuickSignal.send(.play)
+        QuickSignal.send(.toggle)
         for _ in 0..<150 where QuickSignal.answer == second { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(QuickSignal.answer.hasPrefix("tamam"), QuickSignal.answer)
         XCTAssertTrue(SharedStore.load().isPlaying)

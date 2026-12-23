@@ -1,7 +1,8 @@
 import Foundation
 
 enum QuickCommand: String, CaseIterable {
-    case next, previous, pause, play, favorite
+    /// `toggle`: widget yeniden çizilmeden gelen ikinci basış eski düğmeye denk gelir; sabit oynat/durdur emri o zaman boşa giderdi.
+    case next, previous, toggle, favorite
 }
 
 /// Widget ile çalan uygulama arasında anlık haberleşme (sistem genelindeki Darwin bildirimleri).

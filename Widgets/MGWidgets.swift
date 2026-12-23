@@ -167,10 +167,8 @@ private struct NowPlayingWidgetView: View {
         switch family {
         case .accessoryCircular:
             Group {
-                if state.isPlaying {
-                    Button(intent: QuickCommandIntent(.pause)) { Image(systemName: "pause.fill").font(.title2) }
-                } else if state.isAwake {
-                    Button(intent: QuickCommandIntent(.play)) { Image(systemName: "play.fill").font(.title2) }
+                if state.isAwake {
+                    Button(intent: QuickCommandIntent(.toggle)) { Image(systemName: state.isPlaying ? "pause.fill" : "play.fill").font(.title2) }
                 } else {
                     Button(intent: TogglePlaybackIntent()) { Image(systemName: "play.fill").font(.title2) }
                 }
@@ -325,10 +323,8 @@ private struct NowPlayingWidgetView: View {
 
     private func livePlay(size: CGFloat, circle: Bool) -> some View {
         Group {
-            if state.isPlaying {
-                Toggle(isOn: true, intent: QuickCommandIntent(.pause)) { Text("Oynat") }
-            } else if state.isAwake {
-                Toggle(isOn: false, intent: QuickCommandIntent(.play)) { Text("Oynat") }
+            if state.isAwake {
+                Toggle(isOn: state.isPlaying, intent: QuickCommandIntent(.toggle)) { Text("Oynat") }
             } else {
                 Toggle(isOn: false, intent: TogglePlaybackIntent()) { Text("Oynat") }
             }

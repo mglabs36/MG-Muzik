@@ -48,15 +48,14 @@ final class AppModel {
             switch quick {
             case .next: command = .next
             case .previous: command = .previous
-            case .pause: command = .setPlaying(false)
-            case .play: command = .setPlaying(true)
+            case .toggle: command = .toggle
             case .favorite: command = .favorite
             }
             Task {
                 let wasPlaying = self.player.isPlaying
                 await self.run(command, patience: 0.9)
                 // Durmuşken basılan sonraki/önceki de ses başlatır; başlamadıysa bu yol bir daha kullanılmaz.
-                let failed = !wasPlaying && [.play, .next, .previous].contains(quick) && !self.player.isAudible
+                let failed = !wasPlaying && quick != .favorite && !self.player.isAudible
                 if failed {
                     QuickSignal.canStart = false
                     self.system.refresh()
