@@ -291,8 +291,11 @@ final class ScreenTests: XCTestCase {
         // Şarkının ortasında bitmesin diye baştan başlayan bir şarkıya geçilir.
         app.buttons["Sonraki şarkı"].firstMatch.tap()
         sleep(2)
+        shot("53-geri")
         app.buttons["A–B tekrarı: başlangıcı işaretle"].firstMatch.tap()
-        sleep(4)
+        sleep(1)
+        shot("54-a")
+        sleep(3)
         app.buttons["A–B tekrarı: bitişi işaretle"].firstMatch.tap()
         sleep(1)
         shot("54-ab")

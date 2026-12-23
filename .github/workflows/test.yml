@@ -97,6 +97,12 @@ jobs:
                       subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "1100", "shots/" + a["exportedFileName"], "--out", f"out/{name}.jpg"], stdout=subprocess.DEVNULL)
           PY
           cp ui.log unit.log out/ || true
-          cd out && git init -q -b test-ekranlari && git add -A
-          git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm test
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" test-ekranlari
+          # Her testin görüntüleri kendi klasöründe durur; öteki testlerinkiler silinmez.
+          ADDR="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          for try in 1 2 3; do
+            rm -rf shelf && (git clone -q --depth 1 -b test-ekranlari "$ADDR" shelf || git init -q shelf)
+            (cd shelf && find . -maxdepth 1 -type f -delete; rm -rf "${{ inputs.only || 'hepsi' }}"; cp -r ../out "${{ inputs.only || 'hepsi' }}"
+             git checkout -q --orphan yeni && git add -A && git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm test
+             git push -qf "$ADDR" yeni:test-ekranlari) && break
+            sleep 5
+          done
