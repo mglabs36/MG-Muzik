@@ -1,0 +1,318 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build -destination id=06AAB959-2B6C-4DF0-98E2-359877513300 "-only-testing:MGUITests/ScreenTests/testVersion25" -resultBundlePath ui.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/MG-Muzik/MG-Muzik/ui.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:06AAB959-2B6C-4DF0-98E2-359877513300, OS:26.2, name:iPhone 16 }
+{ platform:iOS Simulator, arch:x86_64, id:06AAB959-2B6C-4DF0-98E2-359877513300, OS:26.2, name:iPhone 16 }
+2026-12-23 15:18:44.889457+0000 MGUITests-Runner[7836:27924] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-23 15:18:55.266.
+Test Suite 'MGUITests.xctest' started at 2026-12-23 15:18:55.268.
+Test Suite 'ScreenTests' started at 2026-12-23 15:18:55.268.
+Test Case '-[MGUITests.ScreenTests testVersion25]' started.
+    t =     0.00s Start Test at 2026-12-23 15:18:55.269
+    t =     0.79s Set Up
+    t =     0.81s Open com.mgmuzik.app
+    t =     0.81s     Launch com.mgmuzik.app
+    t =    17.47s         Setting up automation session
+    t =    17.55s         Wait for com.mgmuzik.app to idle
+    t =    22.13s Waiting 40.0s for "Karışık Çal" StaticText to exist
+    t =    23.19s     Checking `Expect predicate `existsNoRetry == 1` for object "Karışık Çal" StaticText`
+    t =    23.19s         Checking existence of `"Karışık Çal" StaticText`
+    t =    24.50s Tap "Kitaplık" Button
+    t =    24.50s     Wait for com.mgmuzik.app to idle
+    t =    24.52s     Find the "Kitaplık" Button
+    t =    24.63s     Check for interrupting elements affecting "Kitaplık" Button
+    t =    24.80s     Synthesize event
+    t =    25.26s     Wait for com.mgmuzik.app to idle
+    t =    27.21s Tap "Şarkılar" StaticText
+    t =    27.21s     Wait for com.mgmuzik.app to idle
+    t =    27.22s     Find the "Şarkılar" StaticText
+    t =    28.42s     Check for interrupting elements affecting "Şarkılar" StaticText
+    t =    28.58s     Synthesize event
+    t =    29.01s     Wait for com.mgmuzik.app to idle
+    t =    29.74s Waiting 10.0s for "Gece Treni" StaticText to exist
+    t =    30.82s     Checking `Expect predicate `existsNoRetry == 1` for object "Gece Treni" StaticText`
+    t =    30.82s         Checking existence of `"Gece Treni" StaticText`
+    t =    31.25s Tap "Gece Treni" StaticText
+    t =    31.26s     Wait for com.mgmuzik.app to idle
+    t =    31.28s     Find the "Gece Treni" StaticText
+    t =    33.57s     Check for interrupting elements affecting "Gece Treni" StaticText
+    t =    34.02s     Synthesize event
+    t =    34.38s     Wait for com.mgmuzik.app to idle
+    t =    36.18s Tap "mini-oynatici" Any
+    t =    36.18s     Wait for com.mgmuzik.app to idle
+    t =    36.18s     Find the "mini-oynatici" Any
+    t =    45.90s     Check for interrupting elements affecting "mini-oynatici" Button
+    t =    47.42s     Synthesize event
+    t =    47.79s     Wait for com.mgmuzik.app to idle
+    t =    51.16s Added attachment named '50-araclar'
+    t =    51.16s Tap "Şarkı sözleri" Button
+    t =    51.16s     Wait for com.mgmuzik.app to idle
+    t =    51.17s     Find the "Şarkı sözleri" Button
+    t =    51.49s     Check for interrupting elements affecting "quote.bubble" Button
+    t =    51.74s     Synthesize event
+    t =    52.11s     Wait for com.mgmuzik.app to idle
+    t =    53.57s Tap "Söz seçenekleri" Button
+    t =    53.57s     Wait for com.mgmuzik.app to idle
+    t =    53.58s     Find the "Söz seçenekleri" Button
+    t =    55.35s     Check for interrupting elements affecting "Söz seçenekleri" Button
+    t =    55.79s     Synthesize event
+    t =    56.14s     Wait for com.mgmuzik.app to idle
+    t =    58.51s Tap "Söz Kartı Oluştur" Button
+    t =    58.51s     Wait for com.mgmuzik.app to idle
+    t =    58.52s     Find the "Söz Kartı Oluştur" Button
+    t =    59.27s     Check for interrupting elements affecting "photo.on.rectangle.angled" Button
+    t =    59.54s     Synthesize event
+    t =    59.89s     Wait for com.mgmuzik.app to idle
+    t =    64.80s Added attachment named '51-soz-karti'
+    t =    64.80s Tap "Kapak" Button
+    t =    64.81s     Wait for com.mgmuzik.app to idle
+    t =    64.82s     Find the "Kapak" Button
+    t =    66.92s     Check for interrupting elements affecting "Kapak" Button
+    t =    67.25s     Synthesize event
+    t =    67.72s     Wait for com.mgmuzik.app to idle
+    t =    68.71s Tap "Şehrin ışıkları geride" Button
+    t =    68.71s     Wait for com.mgmuzik.app to idle
+    t =    68.82s     Find the "Şehrin ışıkları geride" Button
+    t =    70.21s     Check for interrupting elements affecting "Şehrin ışıkları geride" Button
+    t =    70.52s     Synthesize event
+    t =    70.82s     Wait for com.mgmuzik.app to idle
+    t =    72.51s Added attachment named '52-soz-karti-kapak'
+    t =    72.52s Checking existence of `"Paylaş" Button`
+    t =    72.70s Tap "Paylaş" Button
+    t =    72.70s     Wait for com.mgmuzik.app to idle
+    t =    72.70s     Find the "Paylaş" Button
+    t =    72.92s     Check for interrupting elements affecting "Paylaş" Button
+    t =    73.12s     Synthesize event
+    t =    73.45s     Wait for com.mgmuzik.app to idle
+    t =    78.72s Added attachment named '53-soz-karti-paylas'
+    t =    78.85s Swipe down Target Application 'com.mgmuzik.app'
+    t =    78.85s     Wait for com.mgmuzik.app to idle
+    t =    79.16s     Find the Target Application 'com.mgmuzik.app'
+    t =    80.10s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    80.68s     Synthesize event
+    t =    81.11s     Wait for com.mgmuzik.app to idle
+    t =   106.59s Checking existence of `"Paylaş" Button`
+    t =   106.90s Tap "Kapat" Button
+    t =   106.90s     Wait for com.mgmuzik.app to idle
+    t =   106.90s     Find the "Kapat" Button
+    t =   107.23s     Check for interrupting elements affecting "Kapat" Button
+    t =   107.48s     Synthesize event
+    t =   107.83s     Wait for com.mgmuzik.app to idle
+    t =   109.56s Tap "Bitti" Button
+    t =   109.57s     Wait for com.mgmuzik.app to idle
+    t =   109.57s     Find the "Bitti" Button
+    t =   109.82s     Check for interrupting elements affecting "Bitti" Button
+    t =   110.08s     Synthesize event
+    t =   110.42s     Wait for com.mgmuzik.app to idle
+    t =   112.28s Tap "Sonraki şarkı" Button
+    t =   112.28s     Wait for com.mgmuzik.app to idle
+    t =   112.29s     Find the "Sonraki şarkı" Button
+    t =   112.39s     Check for interrupting elements affecting "forward.fill" Button
+    t =   112.59s     Synthesize event
+    t =   112.91s     Wait for com.mgmuzik.app to idle
+    t =   116.55s Added attachment named '53-geri'
+    t =   116.56s Tap "A–B tekrarı: başlangıcı işaretle" Button
+    t =   116.56s     Wait for com.mgmuzik.app to idle
+    t =   116.56s     Find the "A–B tekrarı: başlangıcı işaretle" Button
+    t =   116.66s     Check for interrupting elements affecting "A–B tekrarı: başlangıcı işaretle" Button
+    t =   116.84s     Synthesize event
+    t =   117.14s     Wait for com.mgmuzik.app to idle
+    t =   119.44s Added attachment named '54-a'
+    t =   122.45s Tap "A–B tekrarı: bitişi işaretle" Button
+    t =   122.45s     Wait for com.mgmuzik.app to idle
+    t =   122.46s     Find the "A–B tekrarı: bitişi işaretle" Button
+    t =   122.61s     Check for interrupting elements affecting "A–B tekrarı: bitişi işaretle" Button
+    t =   122.81s     Synthesize event
+    t =   123.16s     Wait for com.mgmuzik.app to idle
+    t =   125.49s Added attachment named '54-ab'
+    t =   125.49s Tap "A–B tekrarını kapat" Button
+    t =   125.49s     Wait for com.mgmuzik.app to idle
+    t =   125.49s     Find the "A–B tekrarını kapat" Button
+    t =   125.60s     Check for interrupting elements affecting "A–B tekrarını kapat" Button
+    t =   125.76s     Synthesize event
+    t =   126.10s     Wait for com.mgmuzik.app to idle
+    t =   126.94s Tap "Uyku zamanlayıcısı" Button
+    t =   126.94s     Wait for com.mgmuzik.app to idle
+    t =   126.96s     Find the "Uyku zamanlayıcısı" Button
+    t =   127.30s     Check for interrupting elements affecting "Uyku zamanlayıcısı" Button
+    t =   127.59s     Synthesize event
+    t =   127.91s     Wait for com.mgmuzik.app to idle
+    t =   128.64s Tap "Şarkı Bitince Dur" Button
+    t =   128.64s     Wait for com.mgmuzik.app to idle
+    t =   129.61s     Find the "Şarkı Bitince Dur" Button
+    t =   129.85s     Check for interrupting elements affecting "Şarkı Bitince Dur" Button
+    t =   130.01s     Synthesize event
+    t =   130.32s     Wait for com.mgmuzik.app to idle
+    t =   132.86s Tap "Uyku zamanlayıcısı" Button
+    t =   132.86s     Wait for com.mgmuzik.app to idle
+    t =   132.86s     Find the "Uyku zamanlayıcısı" Button
+    t =   132.92s     Check for interrupting elements affecting "Uyku zamanlayıcısı" Button
+    t =   133.06s     Synthesize event
+    t =   133.39s     Wait for com.mgmuzik.app to idle
+    t =   136.08s Added attachment named '55-uyku'
+    t =   136.08s Tap "Zamanlayıcıyı Kapat" Button
+    t =   136.08s     Wait for com.mgmuzik.app to idle
+    t =   136.09s     Find the "Zamanlayıcıyı Kapat" Button
+    t =   136.28s     Check for interrupting elements affecting "Zamanlayıcıyı Kapat" Button
+    t =   136.42s     Synthesize event
+    t =   136.79s     Wait for com.mgmuzik.app to idle
+    t =   137.97s Tap "Sıradaki şarkılar" Button
+    t =   137.97s     Wait for com.mgmuzik.app to idle
+    t =   137.98s     Find the "Sıradaki şarkılar" Button
+    t =   138.16s     Check for interrupting elements affecting "list.bullet" Button
+    t =   138.30s     Synthesize event
+    t =   138.60s     Wait for com.mgmuzik.app to idle
+    t =   139.86s Tap Button (First Match)
+    t =   139.86s     Wait for com.mgmuzik.app to idle
+    t =   140.33s     Find the Button (First Match)
+    t =   140.52s     Check for interrupting elements affecting "Düzenle" Button
+    t =   140.77s     Synthesize event
+    t =   141.12s     Wait for com.mgmuzik.app to idle
+    t =   143.35s Added attachment named '56-sira-duzenle'
+    t =   143.35s Checking existence of `"minus.circle.fill" Image`
+    t =   143.78s Checking existence of `"minus.circle.fill" Image`
+    t =   144.23s Tap "minus.circle.fill" Image
+    t =   144.23s     Wait for com.mgmuzik.app to idle
+    t =   144.24s     Find the "minus.circle.fill" Image
+    t =   145.90s         Find the "minus.circle.fill" Image (retry 1)
+    t =   146.39s     Check for interrupting elements affecting "minus.circle.fill" Image
+    t =   146.57s     Synthesize event
+    t =   146.98s     Wait for com.mgmuzik.app to idle
+    t =   149.21s Added attachment named '56-sira-sil'
+    t =   149.21s Get all elements bound by index for: Elements matching predicate 'label IN {"Delete", "Sil", "Kaldır", "Remove"}'
+    t =   149.46s Find the Button (Element at index 0)
+    t =   149.66s Find the "Sil" Button
+    t =   149.86s Tap "Sil" Button
+    t =   149.86s     Wait for com.mgmuzik.app to idle
+    t =   149.86s     Find the "Sil" Button
+    t =   150.07s     Check for interrupting elements affecting "Sil" Button
+    t =   150.25s     Synthesize event
+    t =   150.57s     Wait for com.mgmuzik.app to idle
+    t =   151.87s Added attachment named '57-sira-silindi'
+    t =   151.87s Checking existence of `"Sil" Button`
+    t =   152.06s Tap "Sıradaki" NavigationBar[0.90, 0.50]
+    t =   152.06s     Wait for com.mgmuzik.app to idle
+    t =   152.06s     Find the "Sıradaki" NavigationBar
+    t =   152.23s     Check for interrupting elements affecting "Sıradaki" NavigationBar
+    t =   152.35s     Synthesize event
+    t =   152.36s         Find the "Sıradaki" NavigationBar
+    t =   152.53s         Find the "Sıradaki" NavigationBar
+    t =   152.72s         Find the "Sıradaki" NavigationBar
+    t =   153.18s     Wait for com.mgmuzik.app to idle
+    t =   154.98s Checking existence of `"Sıradaki" NavigationBar`
+    t =   155.10s Tap "Müzik kısma" Button
+    t =   155.10s     Wait for com.mgmuzik.app to idle
+    t =   155.10s     Find the "Müzik kısma" Button
+    t =   155.19s     Check for interrupting elements affecting "Müzik kısma" Button
+    t =   155.36s     Synthesize event
+    t =   155.69s     Wait for com.mgmuzik.app to idle
+    t =   158.75s Added attachment named '58-muzik-kisma'
+    t =   158.76s Tap "Tamamen" Button
+    t =   158.76s     Wait for com.mgmuzik.app to idle
+    t =   158.76s     Find the "Tamamen" Button
+    t =   159.08s     Check for interrupting elements affecting "Tamamen" Button
+    t =   159.20s     Synthesize event
+    t =   159.54s     Wait for com.mgmuzik.app to idle
+    t =   163.65s Added attachment named '59-ayriliyor'
+    t =   163.81s Checking existence of `"ayirma-durumu" StaticText`
+/Users/runner/work/MG-Muzik/MG-Muzik/Tests/UI/ScreenTests.swift:340: error: -[MGUITests.ScreenTests testVersion25] : XCTAssertTrue failed - ilerleme görünmedi
+    t =   205.62s Checking existence of `"ayirma-durumu" StaticText`
+    t =   212.29s Checking existence of `"ayirma-durumu" StaticText`
+    t =   216.03s Checking existence of `"ayirma-durumu" StaticText`
+    t =   218.20s Checking existence of `"ayirma-durumu" StaticText`
+    t =   220.88s Checking existence of `"ayirma-durumu" StaticText`
+    t =   223.09s Checking existence of `"ayirma-durumu" StaticText`
+    t =   226.67s Checking existence of `"ayirma-durumu" StaticText`
+    t =   230.42s Checking existence of `"ayirma-durumu" StaticText`
+    t =   232.75s Checking existence of `"ayirma-durumu" StaticText`
+    t =   235.99s Checking existence of `"ayirma-durumu" StaticText`
+    t =   238.14s Checking existence of `"ayirma-durumu" StaticText`
+    t =   240.56s Checking existence of `"ayirma-durumu" StaticText`
+    t =   242.64s Checking existence of `"ayirma-durumu" StaticText`
+    t =   244.76s Checking existence of `"ayirma-durumu" StaticText`
+    t =   248.80s Checking existence of `"ayirma-durumu" StaticText`
+    t =   251.04s Checking existence of `"ayirma-durumu" StaticText`
+    t =   253.74s Checking existence of `"ayirma-durumu" StaticText`
+    t =   254.60s Checking existence of `"ayirma-durumu" StaticText`
+    t =   255.21s Checking existence of `"ayirma-durumu" StaticText`
+    t =   257.40s Checking existence of `"ayirma-durumu" StaticText`
+    t =   260.07s Checking existence of `"ayirma-durumu" StaticText`
+    t =   262.92s Checking existence of `"ayirma-durumu" StaticText`
+    t =   265.01s Checking existence of `"ayirma-durumu" StaticText`
+    t =   267.08s Checking existence of `"ayirma-durumu" StaticText`
+    t =   269.58s Checking existence of `"ayirma-durumu" StaticText`
+    t =   272.21s Checking existence of `"ayirma-durumu" StaticText`
+    t =   274.45s Checking existence of `"ayirma-durumu" StaticText`
+    t =   277.24s Checking existence of `"ayirma-durumu" StaticText`
+    t =   279.41s Checking existence of `"ayirma-durumu" StaticText`
+    t =   281.70s Checking existence of `"ayirma-durumu" StaticText`
+    t =   284.88s Checking existence of `"ayirma-durumu" StaticText`
+    t =   287.13s Checking existence of `"ayirma-durumu" StaticText`
+    t =   290.12s Checking existence of `"ayirma-durumu" StaticText`
+    t =   293.53s Checking existence of `"ayirma-durumu" StaticText`
+    t =   296.15s Checking existence of `"ayirma-durumu" StaticText`
+    t =   299.48s Checking existence of `"ayirma-durumu" StaticText`
+    t =   302.71s Checking existence of `"ayirma-durumu" StaticText`
+    t =   305.51s Checking existence of `"ayirma-durumu" StaticText`
+    t =   309.15s Checking existence of `"ayirma-durumu" StaticText`
+    t =   311.28s Checking existence of `"ayirma-durumu" StaticText`
+    t =   314.36s Checking existence of `"ayirma-durumu" StaticText`
+    t =   317.02s Checking existence of `"ayirma-durumu" StaticText`
+    t =   319.13s Checking existence of `"ayirma-durumu" StaticText`
+    t =   321.46s Checking existence of `"ayirma-durumu" StaticText`
+    t =   323.90s Checking existence of `"ayirma-durumu" StaticText`
+    t =   326.07s Checking existence of `"ayirma-durumu" StaticText`
+    t =   329.68s Checking existence of `"ayirma-durumu" StaticText`
+    t =   334.43s Checking existence of `"ayirma-durumu" StaticText`
+    t =   337.14s Checking existence of `"ayirma-durumu" StaticText`
+    t =   340.48s Checking existence of `"ayirma-durumu" StaticText`
+    t =   343.15s Checking existence of `"ayirma-durumu" StaticText`
+    t =   346.16s Checking existence of `"ayirma-durumu" StaticText`
+    t =   348.33s Checking existence of `"ayirma-durumu" StaticText`
+    t =   350.84s Checking existence of `"ayirma-durumu" StaticText`
+    t =   353.71s Checking existence of `"ayirma-durumu" StaticText`
+    t =   356.52s Checking existence of `"ayirma-durumu" StaticText`
+    t =   359.49s Checking existence of `"ayirma-durumu" StaticText`
+    t =   362.46s Checking existence of `"ayirma-durumu" StaticText`
+    t =   365.24s Checking existence of `"ayirma-durumu" StaticText`
+    t =   368.17s Checking existence of `"ayirma-durumu" StaticText`
+    t =   371.31s Added attachment named '59-ayrildi'
+    t =   371.31s Checking existence of `"ayirma-durumu" StaticText`
+    t =   371.68s Checking existence of `"ayirma-durumu" StaticText`
+    t =   372.55s Find the "ayirma-durumu" StaticText
+/Users/runner/work/MG-Muzik/MG-Muzik/Tests/UI/ScreenTests.swift:343: error: -[MGUITests.ScreenTests testVersion25] : XCTAssertFalse failed - ayırma bitmedi: Vokal ve müzik ayrılıyor… %45
+    t =   372.76s Tap "Müzik kısma" Button
+    t =   372.76s     Wait for com.mgmuzik.app to idle
+    t =   372.77s     Find the "Müzik kısma" Button
+    t =   373.34s     Check for interrupting elements affecting "Müzik kısma" Button
+    t =   373.59s     Synthesize event
+    t =   374.36s     Wait for com.mgmuzik.app to idle
+    t =   376.21s Tap "Kapalı" Button
+    t =   376.21s     Wait for com.mgmuzik.app to idle
+    t =   376.34s     Find the "Kapalı" Button
+    t =   377.88s     Check for interrupting elements affecting "Kapalı" Button
+    t =   378.34s     Synthesize event
+    t =   378.90s     Wait for com.mgmuzik.app to idle
+    t =   380.51s Tear Down
+Test Case '-[MGUITests.ScreenTests testVersion25]' failed (381.375 seconds).
+Test Suite 'ScreenTests' failed at 2026-12-23 15:25:16.645.
+	 Executed 1 test, with 2 failures (0 unexpected) in 381.375 (381.377) seconds
+Test Suite 'MGUITests.xctest' failed at 2026-12-23 15:25:16.649.
+	 Executed 1 test, with 2 failures (0 unexpected) in 381.375 (381.381) seconds
+Test Suite 'Selected tests' failed at 2026-12-23 15:25:16.650.
+	 Executed 1 test, with 2 failures (0 unexpected) in 381.375 (381.384) seconds
+2026-12-23 15:26:01.516 xcodebuild[7125:25762] [MT] IDETestOperationsObserverDebug: 446.647 elapsed -- Testing started completed.
+2026-12-23 15:26:01.517 xcodebuild[7125:25762] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-23 15:26:01.517 xcodebuild[7125:25762] [MT] IDETestOperationsObserverDebug: 446.647 sec, +446.647 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/MG-Muzik/MG-Muzik/ui.xcresult
+
+** TEST EXECUTE FAILED **
+
+Testing started

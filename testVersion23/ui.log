@@ -1,0 +1,239 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build -destination id=2842ADE0-EA39-4B18-B79F-3874B9EB5ECE "-only-testing:MGUITests/ScreenTests/testVersion23" -resultBundlePath ui.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/MG-Muzik/MG-Muzik/ui.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:2842ADE0-EA39-4B18-B79F-3874B9EB5ECE, OS:26.5, name:iPhone 17 }
+{ platform:iOS Simulator, arch:x86_64, id:2842ADE0-EA39-4B18-B79F-3874B9EB5ECE, OS:26.5, name:iPhone 17 }
+2026-12-23 14:12:16.819896+0000 MGUITests-Runner[13316:42766] [Default] Running tests...
+2026-12-23 14:12:16.883015+0000 MGUITests-Runner[13316:43069] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-23 14:12:16.927690+0000 MGUITests-Runner[13316:43063] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+objc[13316]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x108a78310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x108b20398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-23 14:12:36.964.
+Test Suite 'MGUITests.xctest' started at 2026-12-23 14:12:36.964.
+Test Suite 'ScreenTests' started at 2026-12-23 14:12:36.965.
+Test Case '-[MGUITests.ScreenTests testVersion23]' started.
+    t =     0.00s Start Test at 2026-12-23 14:12:36.966
+    t =     1.17s Set Up
+    t =     1.23s Open com.mgmuzik.app
+    t =     1.23s     Launch com.mgmuzik.app
+2026-12-23 14:13:10.347 xcodebuild[12095:39561] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-23 14:13:10.348 xcodebuild[12095:39561] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    40.76s         Setting up automation session
+    t =    41.79s         Wait for com.mgmuzik.app to idle
+    t =    44.12s Waiting 40.0s for "Karışık Çal" StaticText to exist
+    t =    45.15s     Checking `Expect predicate `existsNoRetry == 1` for object "Karışık Çal" StaticText`
+    t =    45.15s         Checking existence of `"Karışık Çal" StaticText`
+    t =    45.38s Tap "Karışık Çal" StaticText
+    t =    45.38s     Wait for com.mgmuzik.app to idle
+    t =    45.38s     Find the "Karışık Çal" StaticText
+    t =    45.55s     Check for interrupting elements affecting "Karışık Çal" StaticText
+    t =    45.68s     Synthesize event
+    t =    46.19s     Wait for com.mgmuzik.app to idle
+    t =    49.18s Swipe up Target Application 'com.mgmuzik.app'
+    t =    49.18s     Wait for com.mgmuzik.app to idle
+    t =    49.18s     Find the Target Application 'com.mgmuzik.app'
+    t =    49.29s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    49.47s     Synthesize event
+    t =    49.91s     Wait for com.mgmuzik.app to idle
+    t =    51.58s Swipe up Target Application 'com.mgmuzik.app'
+    t =    51.58s     Wait for com.mgmuzik.app to idle
+    t =    51.59s     Find the Target Application 'com.mgmuzik.app'
+    t =    51.90s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    52.02s     Synthesize event
+    t =    52.45s     Wait for com.mgmuzik.app to idle
+    t =    53.36s Swipe up Target Application 'com.mgmuzik.app'
+    t =    53.36s     Wait for com.mgmuzik.app to idle
+    t =    53.37s     Find the Target Application 'com.mgmuzik.app'
+    t =    53.67s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    53.85s     Synthesize event
+    t =    54.32s     Wait for com.mgmuzik.app to idle
+    t =    54.92s Swipe up Target Application 'com.mgmuzik.app'
+    t =    54.92s     Wait for com.mgmuzik.app to idle
+    t =    54.94s     Find the Target Application 'com.mgmuzik.app'
+    t =    55.15s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    55.28s     Synthesize event
+    t =    55.73s     Wait for com.mgmuzik.app to idle
+    t =    56.57s Swipe up Target Application 'com.mgmuzik.app'
+    t =    56.57s     Wait for com.mgmuzik.app to idle
+    t =    56.58s     Find the Target Application 'com.mgmuzik.app'
+    t =    56.64s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    56.72s     Synthesize event
+    t =    57.19s     Wait for com.mgmuzik.app to idle
+    t =    58.08s Swipe up Target Application 'com.mgmuzik.app'
+    t =    58.08s     Wait for com.mgmuzik.app to idle
+    t =    58.08s     Find the Target Application 'com.mgmuzik.app'
+    t =    58.15s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    58.20s     Synthesize event
+    t =    58.63s     Wait for com.mgmuzik.app to idle
+    t =    59.50s Swipe up Target Application 'com.mgmuzik.app'
+    t =    59.50s     Wait for com.mgmuzik.app to idle
+    t =    59.53s     Find the Target Application 'com.mgmuzik.app'
+    t =    59.60s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    59.75s     Synthesize event
+    t =    60.19s     Wait for com.mgmuzik.app to idle
+    t =    61.08s Swipe up Target Application 'com.mgmuzik.app'
+    t =    61.08s     Wait for com.mgmuzik.app to idle
+    t =    61.08s     Find the Target Application 'com.mgmuzik.app'
+    t =    61.13s     Check for interrupting elements affecting "MG Müzik" Application
+    t =    61.19s     Synthesize event
+    t =    61.62s     Wait for com.mgmuzik.app to idle
+    t =    62.42s Added attachment named '40-ana-sayfa-alt'
+    t =    62.42s Tap "Ana Sayfayı Düzenle" Button
+    t =    62.42s     Wait for com.mgmuzik.app to idle
+    t =    62.42s     Find the "Ana Sayfayı Düzenle" Button
+    t =    62.67s     Check for interrupting elements affecting "Ana Sayfayı Düzenle" Button
+    t =    62.75s     Synthesize event
+    t =    63.10s     Wait for com.mgmuzik.app to idle
+    t =    63.50s Waiting 5.0s for "Albümler" Switch to exist
+    t =    64.57s     Checking `Expect predicate `existsNoRetry == 1` for object "Albümler" Switch`
+    t =    64.57s         Checking existence of `"Albümler" Switch`
+    t =    65.05s Added attachment named '41-ana-sayfa-duzeni'
+    t =    65.05s Tap Button (Element at index 0)
+    t =    65.05s     Wait for com.mgmuzik.app to idle
+    t =    65.05s     Find the Button (Element at index 0)
+    t =    65.10s     Check for interrupting elements affecting "BackButton" Button
+    t =    65.15s     Synthesize event
+    t =    65.45s     Wait for com.mgmuzik.app to idle
+    t =    66.34s Tap "mini-oynatici" Any
+    t =    66.34s     Wait for com.mgmuzik.app to idle
+    t =    66.34s     Find the "mini-oynatici" Any
+    t =    66.41s     Check for interrupting elements affecting "mini-oynatici" Button
+    t =    66.58s     Synthesize event
+    t =    66.89s     Wait for com.mgmuzik.app to idle
+    t =    70.51s Added attachment named '42-dalga-form'
+    t =    70.51s Tap "Tam Ekran" Button
+    t =    70.51s     Wait for com.mgmuzik.app to idle
+    t =    70.51s     Find the "Tam Ekran" Button
+    t =    70.66s     Check for interrupting elements affecting "Tam Ekran" Button
+    t =    70.81s     Synthesize event
+    t =    71.12s     Wait for com.mgmuzik.app to idle
+    t =    74.95s Interface orientation changed to Landscape Right
+    t =    75.28s Added attachment named '44-tam-ekran'
+    t =    75.28s Checking existence of `"Tam ekrandan çık" Button`
+    t =    75.53s Checking existence of `"Tam ekrandan çık" Button`
+    t =    75.68s Tap Window (First Match)
+    t =    75.68s     Wait for com.mgmuzik.app to idle
+    t =    75.68s     Find the Window (First Match)
+    t =    75.70s     Check for interrupting elements affecting Window
+    t =    75.96s     Synthesize event
+    t =    76.32s     Wait for com.mgmuzik.app to idle
+    t =    76.33s Tap "Tam ekrandan çık" Button
+    t =    76.33s     Wait for com.mgmuzik.app to idle
+    t =    76.35s     Find the "Tam ekrandan çık" Button
+    t =    76.61s     Check for interrupting elements affecting "xmark" Button
+    t =    76.76s     Synthesize event
+    t =    77.08s     Wait for com.mgmuzik.app to idle
+    t =    77.58s         Interface orientation changed to Portrait
+    t =    81.31s Added attachment named '45-geri-donus'
+    t =    81.32s Tap "Kapat" Button
+    t =    81.32s     Wait for com.mgmuzik.app to idle
+    t =    81.32s     Find the "Kapat" Button
+    t =    81.35s     Check for interrupting elements affecting "chevron.down" Button
+    t =    81.43s     Synthesize event
+    t =    81.75s     Wait for com.mgmuzik.app to idle
+    t =    83.61s Tap "Ana Sayfa" Button
+    t =    83.61s     Wait for com.mgmuzik.app to idle
+    t =    83.61s     Find the "Ana Sayfa" Button
+    t =    83.82s     Check for interrupting elements affecting "Ana Sayfa" Button
+    t =    83.89s     Synthesize event
+    t =    84.22s     Wait for com.mgmuzik.app to idle
+    t =    85.73s Find the "Ayarlar" Button
+    t =    86.01s Find the "Ayarlar" Button
+    t =    86.12s Find the "Ayarlar" Button
+    t =    86.29s Find the "Ayarlar" Button
+    t =    86.44s Find the "Ayarlar" Button
+    t =    86.66s Find the "Ayarlar" Button
+    t =    86.82s Tap "Ayarlar" Button
+    t =    86.82s     Wait for com.mgmuzik.app to idle
+    t =    86.82s     Find the "Ayarlar" Button
+    t =    87.15s     Check for interrupting elements affecting "gearshape" Button
+    t =    87.24s     Synthesize event
+    t =    87.55s     Wait for com.mgmuzik.app to idle
+    t =    89.86s Tap "Görünüm" StaticText
+    t =    89.86s     Wait for com.mgmuzik.app to idle
+    t =    89.87s     Find the "Görünüm" StaticText
+    t =    90.63s     Check for interrupting elements affecting "Görünüm" StaticText
+    t =    90.74s     Synthesize event
+    t =    91.03s     Wait for com.mgmuzik.app to idle
+    t =    91.23s Tap "Uygulama Simgesi" Button
+    t =    91.23s     Wait for com.mgmuzik.app to idle
+    t =    92.14s     Find the "Uygulama Simgesi" Button
+    t =    92.63s     Check for interrupting elements affecting "Uygulama Simgesi" Button
+    t =    92.76s     Synthesize event
+    t =    93.06s     Wait for com.mgmuzik.app to idle
+    t =    94.73s Added attachment named '46-simgeler'
+    t =    94.73s Tap "Ateş" Button
+    t =    94.73s     Wait for com.mgmuzik.app to idle
+    t =    94.74s     Find the "Ateş" Button
+    t =    94.86s     Check for interrupting elements affecting "Ateş" Button
+    t =    94.93s     Synthesize event
+    t =    95.28s     Wait for com.mgmuzik.app to idle
+    t =    98.51s Added attachment named '47-simge-degisti'
+    t =    98.51s Checking existence of `Button (First Match)`
+    t =    98.81s Tap Button (First Match)
+    t =    98.81s     Wait for com.apple.springboard to idle
+    t =    98.81s     Find the Button (First Match)
+    t =    98.87s     Check for interrupting elements affecting "OK" Button
+    t =    98.92s     Synthesize event
+    t =    99.22s     Wait for com.apple.springboard to idle
+    t =    99.22s Tap Button (Element at index 0)
+    t =    99.22s     Wait for com.mgmuzik.app to idle
+    t =    99.47s     Find the Button (Element at index 0)
+    t =    99.70s     Check for interrupting elements affecting "BackButton" Button
+    t =    99.78s     Synthesize event
+    t =   100.10s     Wait for com.mgmuzik.app to idle
+    t =   100.49s Tap Button (Element at index 0)
+    t =   100.49s     Wait for com.mgmuzik.app to idle
+    t =   100.56s     Find the Button (Element at index 0)
+    t =   100.77s     Check for interrupting elements affecting "BackButton" Button
+    t =   100.87s     Synthesize event
+    t =   101.17s     Wait for com.mgmuzik.app to idle
+    t =   102.04s Tap "Bitti" Button
+    t =   102.04s     Wait for com.mgmuzik.app to idle
+    t =   102.05s     Find the "Bitti" Button
+    t =   102.38s     Check for interrupting elements affecting "Bitti" Button
+    t =   102.52s     Synthesize event
+    t =   102.82s     Wait for com.mgmuzik.app to idle
+    t =   103.64s Tap "Kitaplık" Button
+    t =   103.64s     Wait for com.mgmuzik.app to idle
+    t =   103.64s     Find the "Kitaplık" Button
+    t =   103.72s     Check for interrupting elements affecting "Kitaplık" Button
+    t =   103.79s     Synthesize event
+    t =   104.11s     Wait for com.mgmuzik.app to idle
+    t =   105.86s Tap "İstatistikler" StaticText
+    t =   105.86s     Wait for com.mgmuzik.app to idle
+    t =   105.86s     Find the "İstatistikler" StaticText
+    t =   106.55s     Check for interrupting elements affecting "İstatistikler" StaticText
+    t =   106.66s     Synthesize event
+    t =   106.96s     Wait for com.mgmuzik.app to idle
+    t =   107.93s Tap "Rozetler" StaticText
+    t =   107.93s     Wait for com.mgmuzik.app to idle
+    t =   107.94s     Find the "Rozetler" StaticText
+    t =   109.01s     Check for interrupting elements affecting "Rozetler" StaticText
+    t =   109.16s     Synthesize event
+    t =   109.46s     Wait for com.mgmuzik.app to idle
+    t =   111.08s Added attachment named '48-rozetler'
+    t =   111.08s Pressing Home button
+    t =   115.93s Added attachment named '49-ana-ekran-tek-ada'
+    t =   115.94s Tear Down
+Test Case '-[MGUITests.ScreenTests testVersion23]' passed (116.712 seconds).
+Test Suite 'ScreenTests' passed at 2026-12-23 14:14:33.679.
+	 Executed 1 test, with 0 failures (0 unexpected) in 116.712 (116.714) seconds
+Test Suite 'MGUITests.xctest' passed at 2026-12-23 14:14:33.679.
+	 Executed 1 test, with 0 failures (0 unexpected) in 116.712 (116.715) seconds
+Test Suite 'Selected tests' passed at 2026-12-23 14:14:33.679.
+	 Executed 1 test, with 0 failures (0 unexpected) in 116.712 (116.716) seconds
+2026-12-23 14:15:00.597 xcodebuild[12095:39561] [MT] IDETestOperationsObserverDebug: 185.700 elapsed -- Testing started completed.
+2026-12-23 14:15:00.597 xcodebuild[12095:39561] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-23 14:15:00.597 xcodebuild[12095:39561] [MT] IDETestOperationsObserverDebug: 185.700 sec, +185.700 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/MG-Muzik/MG-Muzik/ui.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
