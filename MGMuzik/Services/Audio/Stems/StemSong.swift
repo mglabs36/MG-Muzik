@@ -38,15 +38,17 @@ final class StemSong: @unchecked Sendable {
         done = Array(repeating: complete, count: pieces)
         folder = Self.folder(id)
         bytes = frames * 4
-        func map(_ name: String) throws -> UnsafeMutablePointer<Int16> {
-            let file = open(folder.appendingPathComponent(name).path, O_RDWR | O_CREAT, 0o644)
-            guard file >= 0 else { throw Problem.unreadable }
-            defer { close(file) }
-            guard ftruncate(file, off_t(bytes)) == 0, let p = mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0), p != MAP_FAILED else { throw Problem.unreadable }
-            return p.assumingMemoryBound(to: Int16.self)
-        }
-        source = try map("kaynak")
-        do { vocals = try map("vokal") } catch { munmap(source, bytes); throw error }
+        let first = try Self.map(Self.folder(id).appendingPathComponent("kaynak"), frames * 4)
+        source = first
+        do { vocals = try Self.map(Self.folder(id).appendingPathComponent("vokal"), frames * 4) } catch { munmap(first, frames * 4); throw error }
+    }
+
+    private static func map(_ url: URL, _ bytes: Int) throws -> UnsafeMutablePointer<Int16> {
+        let file = open(url.path, O_RDWR | O_CREAT, 0o644)
+        guard file >= 0 else { throw Problem.unreadable }
+        defer { close(file) }
+        guard ftruncate(file, off_t(bytes)) == 0, let p = mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0), p != MAP_FAILED else { throw Problem.unreadable }
+        return p.assumingMemoryBound(to: Int16.self)
     }
 
     deinit {
