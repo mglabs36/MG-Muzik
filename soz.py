@@ -6,7 +6,7 @@ def get(u,q=None):
         r=urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=20);return r.status,json.loads(r.read())
     except urllib.error.HTTPError as e:return e.code,None
     except Exception as e:return str(e)[:60],None
-S=[("Ahmet Kaya","Başkaldırıyorum",143),("Sagopa Kajmer","366.Gün",474),("Adamlar","Hikaye",298),("Emre Fel","Sana El Pençe Durmam",212),("Adamlar","İnsanın Düştüğü Durumlar",280),("Ahiyan","Kurtulmak",238),("Xero Abbas","Axîn",357),("Sagopa Kajmer","İnsafa Gel",279),("Maviler","Deli Zaman",218),("Ahmet Kaya","Mevsimsiz",0),("Emre Fel","Mevsimsiz",0)]
+S=[("Yiğit Tekin","Karabasan Geceler",0),("Yigit Tekin","Karabasan Geceler",0),("Yiğit Tekin","Koftiden",0),("Yiğit Tekin","Karabasan",0)]
 def show(tag,st,items):
     if isinstance(items,dict):items=items.get("results") or items.get("data") or [items]
     items=items or []
@@ -21,6 +21,8 @@ for a,t,d in S:
     s,j=get("https://api.lyrics.ovh/v1/"+urllib.parse.quote(a)+"/"+urllib.parse.quote(t));print("    ovh",s,len((j or{}).get("lyrics","")))
     s,j=get("https://itunes.apple.com/search",{"term":a+" "+t,"country":"TR","entity":"song","limit":3});print("    itunes",s,[(r["artistName"],r["trackName"],r["trackTimeMillis"]//1000) for r in (j or{}).get("results",[])])
     time.sleep(1)
-for u in("https://api.lrcmux.dev/","https://api.lrcmux.dev/openapi.json","https://api.lrcmux.dev/docs"):
-    try:print(u,urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=15).read()[:1500])
-    except Exception as e:print(u,e)
+
+print("## sanatçının tüm kayıtları")
+s,j=get("https://lrclib.net/api/search",{"artist_name":"Yiğit Tekin","q":"Yiğit Tekin"});show("lrclib sanatçı",s,j)
+print(len(j or []),sorted({i.get("trackName") for i in j or []}))
+s,j=get("https://itunes.apple.com/search",{"term":"Yiğit Tekin Karabasan Geceler","country":"TR","entity":"song","limit":5});print([(r["artistName"],r["trackName"],r["trackTimeMillis"]//1000) for r in (j or{}).get("results",[])])
