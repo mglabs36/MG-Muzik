@@ -1,0 +1,22 @@
+name: Model
+on:
+  push:
+    branches: [model-deneme]
+permissions:
+  contents: write
+jobs:
+  olc:
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install -q "numpy<2.3" scipy torch==2.5.1 onnx onnxruntime onnx2torch coremltools soundfile musdb 2>&1 | tail -3
+          brew install ffmpeg > /dev/null 2>&1 || true
+          sysctl -n machdep.cpu.brand_string
+      - run: python -u olc.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: model, path: out }
