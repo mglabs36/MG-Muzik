@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Kare albüm kapağı. Kapak yoksa gradyanlı nota simgesi gösterir.
+/// Kare albüm kapağı. Kapak yoksa şarkının kendi rengi ve baş harfi gösterilir.
 struct ArtworkView: View {
     @ObservedObject var appSettings = AppSettings.shared
     let track: Track?
@@ -16,6 +16,8 @@ struct ArtworkView: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                } else if let track, systemImage == "music.note" {
+                    LetterCover(look: CoverArt.look(for: track))
                 } else {
                     GeometryReader { geo in
                         ZStack {

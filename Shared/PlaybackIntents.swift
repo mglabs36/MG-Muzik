@@ -18,6 +18,7 @@ struct TogglePlaybackIntent: AudioPlaybackIntent, LiveActivityIntent {
     static var description = IntentDescription("Müziği oynatır veya duraklatır.")
 
     func perform() async throws -> some IntentResult {
+        PressLog.press("uygulama")
         await PlaybackBridge.handler?(.toggle)
         return .result()
     }

@@ -2,14 +2,145 @@ import SwiftUI
 import AppIntents
 import UniformTypeIdentifiers
 
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case appearance, sound, playback, lyrics, library, system, backup
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .appearance: return "Görünüm"
+        case .sound: return "Ses"
+        case .playback: return "Çalma"
+        case .lyrics: return "Şarkı Sözleri"
+        case .library: return "Kitaplık ve Müzik Ekleme"
+        case .system: return "Siri ve Widget"
+        case .backup: return "Yedekleme"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .appearance: return "paintbrush.fill"
+        case .sound: return "speaker.wave.2.fill"
+        case .playback: return "play.fill"
+        case .lyrics: return "quote.bubble.fill"
+        case .library: return "music.note.house.fill"
+        case .system: return "square.grid.2x2.fill"
+        case .backup: return "externaldrive.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .appearance: return .purple
+        case .sound: return .pink
+        case .playback: return .blue
+        case .lyrics: return .orange
+        case .library: return .red
+        case .system: return .indigo
+        case .backup: return .green
+        }
+    }
+
+    /// Aramada bulunan ayar adları.
+    var items: [String] {
+        switch self {
+        case .appearance: return ["Tema", "Vurgu Rengi", "Dinamik Renk Teması", "Uygulama Simgesi", "Ana Sayfa Düzeni", "Oynatıcı Arka Planı",
+                                  "Animasyonlu Kapak", "Kapak Geçiş Efekti", "Dalga Formlu İlerleme Çubuğu", "Ses Görselleştirme"]
+        case .sound: return ["Parça Geçişleri", "Dolby Atmos", "Ekolayzer", "Yankı", "Vokal Kısma", "Ses Seviyesi Dengeleme", "Mono Ses", "Sol / Sağ Denge"]
+        case .playback: return ["Sonsuz Otomatik Çalma", "Geçmişe Duyarlı Karıştırma", "Kulaklıkta Çift Dokunma", "Kulaklıkta Üç Dokunma"]
+        case .lyrics: return ["Büyük Metin", "Telaffuz", "Sözleri Otomatik İndir", "Tüm Şarkıların Sözlerini İndir", "Sözleri Dosyaya Göm"]
+        case .library: return ["Dinleme İstatistikleri", "Son Silinenler", "Çift Kopyaları Temizle", "Etiketleri Otomatik Düzelt", "Kullanılan Alan",
+                               "Dosyalardan Seç", "Bilgisayardan Wi-Fi ile Aktar", "Music Klasörünü Yeniden Tara"]
+        case .system: return ["Dynamic Island", "Kısayollar", "Siri", "Widget", "Denetim Merkezi"]
+        case .backup: return ["Yedek Oluştur", "Yedekten Geri Yükle"]
+        }
+    }
+}
+
 struct SettingsView: View {
+    @EnvironmentObject private var updater: UpdateService
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.isBlank { menu } else { results }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Ayarlarda ara")
+            .navigationTitle("Ayarlar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Bitti") { dismiss() } } }
+        }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        if UpdateService.isAvailable {
+            Section {
+                NavigationLink { UpdateView() } label: {
+                    LabeledContent { if updater.available != nil { Text("Yeni sürüm") } } label: { row("Güncelleme", "arrow.down.app.fill", .teal) }
+                }
+            }
+        }
+        Section {
+            ForEach(SettingsPage.allCases) { page in
+                NavigationLink { SettingsPageView(page: page) { dismiss() } } label: { row(page.title, page.icon, page.color) }
+            }
+        }
+        Section {
+            NavigationLink { AboutView() } label: { row("Hakkında", "info", .gray) }
+        }
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        let words = query.searchKey.split(separator: " ").map(String.init)
+        let hits = SettingsPage.allCases.flatMap { page in
+            page.items.filter { item in
+                let key = (item + " " + page.title).searchKey
+                return words.allSatisfy { key.contains($0) }
+            }.map { (page: page, item: $0) }
+        }
+        if hits.isEmpty {
+            Text("“\(query)” için ayar bulunamadı.").foregroundStyle(.secondary)
+        }
+        ForEach(hits, id: \.item) { hit in
+            NavigationLink { SettingsPageView(page: hit.page) { dismiss() } } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hit.item)
+                    Text(hit.page.title).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ icon: String, _ color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct SettingsPageView: View {
+    let page: SettingsPage
+    /// Ayarlar sayfasını tümüyle kapatır.
+    let close: () -> Void
+
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var analysis: AnalysisStore
     @EnvironmentObject private var bulkLyrics: BulkLyricsDownloader
     @EnvironmentObject private var embedder: LyricsEmbedder
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var settings: AppSettings
-    @Environment(\.dismiss) private var dismiss
 
     @State private var storageBytes: Int64 = 0
     @State private var scanning = false
@@ -18,34 +149,28 @@ struct SettingsView: View {
     @State private var backupBusy = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                appearanceSection
-                soundSection
-                playbackSection
-                lyricsSection
-                librarySection
+        Form {
+            switch page {
+            case .appearance: appearanceSection
+            case .sound: soundSection
+            case .playback: playbackSection
+            case .lyrics: lyricsSection
+            case .library:
                 addMusicSection
-                systemSection
-                backupSection
-                Section {
-                    if UpdateService.isAvailable {
-                        NavigationLink { UpdateView() } label: { Label("Güncelleme", systemImage: "arrow.down.app") }
-                    }
-                    NavigationLink { AboutView() } label: { Label("Hakkında", systemImage: "info.circle") }
-                }
+                librarySection
+            case .system: systemSection
+            case .backup: backupSection
             }
-            .navigationTitle("Ayarlar")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Bitti") { dismiss() } } }
-            .task { storageBytes = library.storageUsed() }
-            .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-                if case .success(let urls) = result, let url = urls.first {
-                    backupBusy = true
-                    Task {
-                        await BackupService.restore(AppModel.shared, from: url)
-                        backupBusy = false
-                    }
+        }
+        .navigationTitle(page.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if page == .library { storageBytes = library.storageUsed() } }
+        .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                backupBusy = true
+                Task {
+                    await BackupService.restore(AppModel.shared, from: url)
+                    backupBusy = false
                 }
             }
         }
@@ -84,7 +209,7 @@ struct SettingsView: View {
             Picker("Kapak Geçiş Efekti", selection: $settings.artworkTransition) { ForEach(ArtworkTransitionStyle.allCases) { Text($0.title).tag($0) } }
             Toggle("Dalga Formlu İlerleme Çubuğu", isOn: $settings.waveformBar)
             Picker("Ses Görselleştirme", selection: $settings.visualizer) { ForEach(VisualizerStyle.allCases) { Text($0.title).tag($0) } }
-        } header: { Text("Görünüm") } footer: {
+        } footer: {
             Text("Dinamik tema açıkken düğme ve vurgu renkleri çalan albüm kapağından alınır.")
         }
     }
@@ -123,7 +248,7 @@ struct SettingsView: View {
                     Text("Sağ").font(.caption).foregroundStyle(.secondary)
                 }
             }
-        } header: { Text("Ses") } footer: {
+        } footer: {
             let pending = analysis.pendingCount(library.tracks)
             Text(pending > 0
                  ? "Şarkılar geçiş ve ses dengeleme için arka planda analiz ediliyor (\(pending) kaldı)."
@@ -137,7 +262,7 @@ struct SettingsView: View {
             Toggle("Geçmişe Duyarlı Karıştırma", isOn: $settings.smartShuffle)
             Picker("Kulaklıkta Çift Dokunma", selection: $settings.doubleTap) { ForEach(HeadphoneAction.allCases) { Text($0.title).tag($0) } }
             Picker("Kulaklıkta Üç Dokunma", selection: $settings.tripleTap) { ForEach(HeadphoneAction.allCases) { Text($0.title).tag($0) } }
-        } header: { Text("Çalma") } footer: {
+        } footer: {
             Text("Dokunma ayarları AirPods, Bluetooth ve kablolu kulaklıkta geçerlidir. Tek dokunma oynatır/duraklatır. Uzun basmayı iOS yönetir: Ayarlar > AirPods bölümünden değiştirilir.")
         }
     }
@@ -175,7 +300,7 @@ struct SettingsView: View {
                     .disabled(bulkLyrics.isRunning)
                 if let message = embedder.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
-        } header: { Text("Şarkı Sözleri") } footer: {
+        } footer: {
             Text("“Sözleri Dosyaya Göm” açıkken indirdiğin veya düzenlediğin sözler ses dosyasının içine yazılır; sildiğin söz dosyadan da silinir. Süresi olan sözler süreleriyle gömülür ve destekleyen oynatıcılarda akar, olmayanlar düz yazı olarak gömülür.\n\nTelaffuz, Latin harfli olmayan sözlerin (Japonca, Korece, Arapça, Rusça…) okunuşunu altına yazar. Sözler sırayla LRCLIB, LRCMux ve lyrics.ovh servislerinde aranır; şarkı ve sanatçı adı bu servislere gönderilir. Elle eklediğin sözlerin üzerine yazılmaz.")
         }
     }
@@ -184,7 +309,7 @@ struct SettingsView: View {
         Section {
             Toggle("Ek Canlı Etkinlik (Dynamic Island)", isOn: $settings.liveActivity)
             ShortcutsLink().frame(maxWidth: .infinity)
-        } header: { Text("Siri, Kısayollar ve Widget") } footer: {
+        } footer: {
             Text("Siri'ye örneğin “MG Müzik ile bu şarkıyı beğen” veya “MG Müzik ile Tarkan çal” veya “MG Müzik ile Yol Müzikleri listesini çal” diyebilirsin. Widget eklemek için ana ekranda boş bir yere basılı tut. Denetim Merkezi düğmeleri için Denetim Merkezi'ni açıp sol üstteki + simgesine dokun.\n\niOS çalan şarkıyı Dynamic Island'da zaten gösterir. Ek Canlı Etkinlik açılırsa adada iki simge görünür.")
         }
     }
@@ -222,7 +347,7 @@ struct SettingsView: View {
     private var addMusicSection: some View {
         Section("Müzik Ekle") {
             Button {
-                dismiss()
+                close()
                 // Sayfa kapanırken dosya seçicinin çakışmaması için kısa gecikme
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     ui.showImporter = true
@@ -281,8 +406,6 @@ struct SettingsView: View {
             Button { showRestorePicker = true } label: { Label("Yedekten Geri Yükle", systemImage: "arrow.counterclockwise") }
                 .disabled(backupBusy)
             if let message = library.errorMessage { Text(message).font(.footnote).foregroundStyle(.secondary) }
-        } header: {
-            Text("Yedekleme")
         } footer: {
             Text("Yedek; favorileri, listeleri ve kapaklarını, akıllı listeleri, düzenlenen bilgileri, sözleri ve zamanlama ayarlarını, dosyada gömülü olmayan kapakları, şarkıya özel ekolayzerleri ve dinleme geçmişini içerir. Müzik dosyaları dahil değildir: yeni telefonda önce şarkıları ekle, sonra yedeği yükle.")
         }

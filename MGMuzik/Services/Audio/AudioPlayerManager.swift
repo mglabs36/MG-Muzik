@@ -180,6 +180,25 @@ final class AudioPlayerManager: ObservableObject {
         persistState()
     }
 
+    var isAudible: Bool { voice?.isAudible ?? false }
+
+    /// Oynat dendikten sonra ses gerçekten başlayana dek bekler, başlamadıysa yeniden dener (en çok 4 sn).
+    func waitUntilAudible() async {
+        for attempt in 0..<80 {
+            guard isPlaying else { return }
+            if let voice {
+                if voice.isAudible { PressLog.mark(.sound); return }
+                if attempt % 6 == 5 {
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                    voice.play()
+                }
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        // Ses başlatılamadıysa çalıyormuş gibi gösterilmez.
+        if voice?.isAudible != true { pause() }
+    }
+
     func togglePlayPause() {
         if isPlaying { pause() } else { play() }
     }
@@ -275,7 +294,7 @@ final class AudioPlayerManager: ObservableObject {
         update(&queue); update(&userQueue); update(&originalQueue); update(&history)
         guard currentTrack?.id == track.id else { return }
         currentTrack = track
-        artwork = ArtworkCache.image(for: track)
+        artwork = ArtworkCache.image(for: track) ?? CoverArt.image(for: track)
         applyGain()
         updateNowPlaying()
     }
@@ -472,7 +491,7 @@ final class AudioPlayerManager: ObservableObject {
             self.adopt(voice)
             if self.isPlaying {
                 voice.play()
-                PressLog.mark(.sound)
+                if voice.isAudible { PressLog.mark(.sound) }
                 self.startTicker()
             }
             self.updateNowPlaying()
@@ -491,7 +510,7 @@ final class AudioPlayerManager: ObservableObject {
                 if self?.currentTrack?.id == track.id { self?.chapters = found }
             }
         }
-        artwork = ArtworkCache.image(for: track)
+        artwork = ArtworkCache.image(for: track) ?? CoverArt.image(for: track)
         settings.dynamicColor = ArtworkCache.accent(for: track).map { Color($0) }
         currentTrack = track
         duration = track.duration

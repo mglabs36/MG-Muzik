@@ -57,7 +57,7 @@ struct PlayerView: View {
 
     private func portraitLayout(_ track: Track) -> some View {
         VStack(spacing: 22) {
-            header
+            header(compact: false)
 
             ArtworkStage(track: track)
                 .frame(maxWidth: 360, maxHeight: 360)
@@ -79,8 +79,11 @@ struct PlayerView: View {
             controls
                 .padding(.horizontal, 12)
 
-            bottomBar
-                .padding(.horizontal, 28)
+            VStack(spacing: 12) {
+                bottomBar
+                tools
+            }
+            .padding(.horizontal, 28)
 
             Spacer(minLength: 0)
         }
@@ -96,7 +99,7 @@ struct PlayerView: View {
                 .padding(.leading, 24)
 
             VStack(spacing: 6) {
-                header
+                header(compact: true)
                 titleRow(track)
                 ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : []) { value in
                     player.seek(to: value)
@@ -144,7 +147,48 @@ struct PlayerView: View {
 
     // MARK: Parçalar
 
-    private var header: some View {
+    private var vocalPicker: some View {
+        Picker(selection: $settings.vocalCut) {
+            Text("Kapalı").tag(0.0)
+            Text("Hafif").tag(0.5)
+            Text("Orta").tag(0.8)
+            Text("Güçlü").tag(1.0)
+        } label: {
+            Label("Vokal Kısma", systemImage: "music.mic")
+        }
+        .pickerStyle(.menu)
+    }
+
+    /// Sık kullanılan ses araçları; menüye girmeden tek dokunuşla açılır.
+    private var tools: some View {
+        HStack(spacing: 10) {
+            Button { sheet = .equalizer } label: { tool("Ekolayzer", "slider.vertical.3", on: false) }
+            Menu {
+                Picker("Vokal Kısma", selection: $settings.vocalCut) {
+                    Text("Kapalı").tag(0.0)
+                    Text("Hafif").tag(0.5)
+                    Text("Orta").tag(0.8)
+                    Text("Güçlü").tag(1.0)
+                }
+            } label: { tool("Vokal", "music.mic", on: settings.vocalCut > 0) }
+            .accessibilityLabel("Vokal kısma")
+            Button { immersive = true } label: { tool("Tam Ekran", "arrow.up.left.and.arrow.down.right", on: false) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func tool(_ title: String, _ icon: String, on: Bool) -> some View {
+        Label(title, systemImage: icon)
+            .font(.footnote.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(on ? Theme.accent : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .contentShape(Capsule())
+            .glass(Capsule(), interactive: true)
+    }
+
+    private func header(compact: Bool) -> some View {
         HStack {
             Button {
                 dismiss()
@@ -185,24 +229,10 @@ struct PlayerView: View {
                 } label: {
                     Label("Çalma Listesine Ekle", systemImage: "music.note.list")
                 }
-                Button {
-                    sheet = .equalizer
-                } label: {
-                    Label("Ekolayzer", systemImage: "slider.vertical.3")
-                }
-                Picker(selection: $settings.vocalCut) {
-                    Text("Kapalı").tag(0.0)
-                    Text("Hafif").tag(0.5)
-                    Text("Orta").tag(0.8)
-                    Text("Güçlü").tag(1.0)
-                } label: {
-                    Label("Vokal Kısma", systemImage: "music.mic")
-                }
-                .pickerStyle(.menu)
-                Button {
-                    immersive = true
-                } label: {
-                    Label("Tam Ekran", systemImage: "arrow.up.left.and.arrow.down.right")
+                if compact {
+                    Button { sheet = .equalizer } label: { Label("Ekolayzer", systemImage: "slider.vertical.3") }
+                    vocalPicker
+                    Button { immersive = true } label: { Label("Tam Ekran", systemImage: "arrow.up.left.and.arrow.down.right") }
                 }
             } label: {
                 Image(systemName: "ellipsis")

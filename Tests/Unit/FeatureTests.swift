@@ -184,4 +184,57 @@ final class FeatureTests: XCTestCase {
         for song in songs { app.library.delete(song) }
         app.library.trash.erase(app.library.trash.items.filter { $0.track.fileName.hasPrefix("widget-") })
     }
+
+    func testAlbumsStayFreshWhenOnlyCountsChange() {
+        let library = LibraryStore()
+        let saved = library.tracks
+        defer { library.tracks = saved }
+        func song(_ title: String, _ artist: String, _ album: String) -> Track {
+            Track(id: UUID(), title: title, artist: artist, album: album, fileName: title + ".mp3", duration: 100, hasArtwork: false)
+        }
+        library.tracks = [song("Z", "Tarkan", "Karma"), song("A", "Tarkan", "Karma"), song("B", "Sezen", "Git")]
+        XCTAssertEqual(library.albums.map(\.name), ["Git", "Karma"])
+        XCTAssertEqual(library.albums[1].tracks.map(\.title), ["A", "Z"])
+        library.tracks[0].playCount = 7
+        XCTAssertEqual(library.albums[1].tracks[1].playCount, 7)
+        XCTAssertEqual(library.mostPlayed.map(\.title), ["Z"])
+        library.tracks[0].artist = "Ajda"
+        XCTAssertEqual(library.artists.map(\.name), ["Ajda", "Sezen", "Tarkan"])
+        XCTAssertEqual(library.albums[1].artist, "Çeşitli Sanatçılar")
+    }
+
+    func testLetterCovers() {
+        XCTAssertEqual(CoverArt.look("ışın karaca").letter, "I")
+        XCTAssertEqual(CoverArt.look("“İzel”").letter, "İ")
+        XCTAssertEqual(CoverArt.look("Tarkan").hue, CoverArt.look("TARKAN").hue)
+        XCTAssertNotEqual(CoverArt.look("Tarkan").hue, CoverArt.look("Sezen Aksu").hue)
+    }
+
+    func testEverySettingIsSearchable() {
+        let all = SettingsPage.allCases.flatMap(\.items)
+        XCTAssertEqual(Set(all).count, all.count)
+        XCTAssertTrue(SettingsPage.allCases.allSatisfy { !$0.items.isEmpty })
+    }
+
+    func testAudioIsRunningWhenWidgetPlayReturns() async throws {
+        let app = AppModel.shared
+        let url = Storage.musicDirectory.appendingPathComponent("uyan.mp3")
+        try? FileManager.default.removeItem(at: url)
+        try FileManager.default.copyItem(at: fixture("v24.mp3"), to: url)
+        await app.library.scanMusicFolder()
+        let song = try XCTUnwrap(app.library.tracks.first { $0.fileName == "uyan.mp3" })
+        app.player.playAll([song], shuffled: false)
+        await app.player.waitUntilAudible()
+        XCTAssertTrue(app.player.isAudible)
+        app.player.pause()
+        XCTAssertFalse(app.player.isAudible)
+        await PlaybackBridge.handler?(.toggle)
+        XCTAssertTrue(app.player.isAudible, "komut ses başlamadan döndü")
+        app.player.pause()
+        await PlaybackBridge.handler?(.next)
+        XCTAssertTrue(app.player.isAudible, "dururken sonraki ses başlamadan döndü")
+        app.player.stop()
+        app.library.delete(song)
+        app.library.trash.erase(app.library.trash.items.filter { $0.track.fileName == "uyan.mp3" })
+    }
 }

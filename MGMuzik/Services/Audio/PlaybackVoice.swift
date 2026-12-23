@@ -7,6 +7,8 @@ protocol PlaybackVoice: AnyObject {
     var duration: Double { get }
     var currentTime: Double { get }
     var isDolby: Bool { get }
+    /// Ses gerçekten akıyor mu
+    var isAudible: Bool { get }
     /// Dosyanın sonuna gelindiğinde çağrılır.
     var onEnd: (() -> Void)? { get set }
 
@@ -49,6 +51,7 @@ final class EngineVoice: PlaybackVoice {
     private var generation = 0
     private var cached: Double = 0
     private var rolling = false
+    var isAudible: Bool { rolling && graph.engine.isRunning }
     private var stopped = false
     private var rate = 1.0
 
@@ -193,6 +196,7 @@ final class StreamVoice: PlaybackVoice {
     private var fade = 1.0
     private var gain = 1.0
     private var pendingSeek: Double?
+    var isAudible: Bool { player.timeControlStatus != .paused }
 
     init(url: URL, duration: Double, isDolby: Bool, mode: DolbyMode, start: Double) {
         self.duration = duration

@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published var tracks: [Track] = [] {
-        didSet { indexByID = [:] }
+        didSet { indexByID = [:]; cache = Cache() }
     }
     @Published var playlists: [Playlist] = []
     @Published private(set) var isImporting = false
@@ -36,7 +36,48 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Türetilmiş listeler
 
+    /// Ekranlar bu listeleri her çizimde ister. Sonuç, şarkılar değişene dek saklanır.
+    private struct Cache {
+        var albums: [Album]?
+        var artists: [Artist]?
+        var added: [Track]?
+        var played: [Track]?
+        var most: [Track]?
+    }
+    private var cache = Cache()
+
+    /// Dinleme sayısı gibi değişikliklerde sıra aynı kalır: yavaş sıralama yinelenmez, yalnızca içerik tazelenir.
+    private var layoutKey = 0
+    private var albumLayout: [(name: String, artist: String, ids: [UUID])] = []
+    private var artistLayout: [(name: String, ids: [UUID])] = []
+
+    private func prepareLayout() {
+        var hash = Hasher()
+        for t in tracks { hash.combine(t.id); hash.combine(t.title); hash.combine(t.artist); hash.combine(t.album); hash.combine(t.trackIndex) }
+        let key = hash.finalize()
+        guard key != layoutKey else { return }
+        layoutKey = key
+        albumLayout = sortedAlbums().map { ($0.name, $0.artist, $0.tracks.map(\.id)) }
+        artistLayout = sortedArtists().map { ($0.name, $0.tracks.map(\.id)) }
+    }
+
     var albums: [Album] {
+        if let ready = cache.albums { return ready }
+        prepareLayout()
+        let fresh = albumLayout.map { Album(id: $0.name, name: $0.name, artist: $0.artist, tracks: $0.ids.compactMap { track($0) }) }
+        cache.albums = fresh
+        return fresh
+    }
+
+    var artists: [Artist] {
+        if let ready = cache.artists { return ready }
+        prepareLayout()
+        let fresh = artistLayout.map { Artist(id: $0.name, name: $0.name, tracks: $0.ids.compactMap { track($0) }) }
+        cache.artists = fresh
+        return fresh
+    }
+
+    private func sortedAlbums() -> [Album] {
         let groups = Dictionary(grouping: tracks, by: { $0.album })
         return groups.map { entry -> Album in
             let sorted = entry.value.sorted {
@@ -52,7 +93,7 @@ final class LibraryStore: ObservableObject {
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    var artists: [Artist] {
+    private func sortedArtists() -> [Artist] {
         let groups = Dictionary(grouping: tracks, by: { $0.artist })
         return groups.map { entry -> Artist in
             let sorted = entry.value.sorted {
@@ -68,20 +109,29 @@ final class LibraryStore: ObservableObject {
     }
 
     var recentlyAdded: [Track] {
-        Array(tracks.sorted { $0.addedAt > $1.addedAt }.prefix(15))
+        if let ready = cache.added { return ready }
+        let fresh = Array(tracks.sorted { $0.addedAt > $1.addedAt }.prefix(15))
+        cache.added = fresh
+        return fresh
     }
 
     var recentlyPlayed: [Track] {
+        if let ready = cache.played { return ready }
         let played = tracks.filter { $0.lastPlayedAt != nil }
         let sorted = played.sorted {
             ($0.lastPlayedAt ?? Date.distantPast) > ($1.lastPlayedAt ?? Date.distantPast)
         }
-        return Array(sorted.prefix(15))
+        let fresh = Array(sorted.prefix(15))
+        cache.played = fresh
+        return fresh
     }
 
     var mostPlayed: [Track] {
+        if let ready = cache.most { return ready }
         let played = tracks.filter { $0.playCount > 0 }
-        return Array(played.sorted { $0.playCount > $1.playCount }.prefix(15))
+        let fresh = Array(played.sorted { $0.playCount > $1.playCount }.prefix(15))
+        cache.most = fresh
+        return fresh
     }
 
     func track(_ id: UUID) -> Track? {

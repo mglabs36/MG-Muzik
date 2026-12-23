@@ -59,7 +59,11 @@ final class AppModel {
         _ = system
 
         library.artworkChanged.sink { [weak self] in self?.system.forgetArtwork($0) }.store(in: &cancellables)
-        library.trackChanged.sink { player.refresh($0) }.store(in: &cancellables)
+        library.trackChanged.sink { [weak self] track in
+            player.refresh(track)
+            // Kapaksız şarkının harfi ve rengi adından gelir; ad değişince yeniden çizilir.
+            if !track.hasArtwork { self?.system.forgetArtwork(track.id) }
+        }.store(in: &cancellables)
         analysis.updated.sink { id in if player.currentTrack?.id == id { player.applyGain() } }.store(in: &cancellables)
         player.playEnded.sink { [weak self] event in self?.whenIdle { history.record(event) } }.store(in: &cancellables)
         player.listeningRecorded.sink { [weak self] item in self?.whenIdle { library.addListening(item.0, seconds: item.1) } }.store(in: &cancellables)
@@ -97,21 +101,25 @@ final class AppModel {
 
     private func run(_ command: PlaybackCommand) async {
         // Sürecin ses başlayana ve bilgi yazılana kadar ayakta kalması istenir; düğme bunu beklemez.
+        let wasPlaying = player.isPlaying
         keepAlive()
         PressLog.mark(.received)
         switch command {
         case .toggle: startOrToggle()
         case .setPlaying(let on): if on != player.isPlaying { startOrToggle() }
         case .next: player.next()
-        case .previous: player.previous()
+        // Widget'ta süre görünmediğinden "başa sar" boş basılmış gibi duruyordu; doğrudan önceki şarkıya geçilir.
+        case .previous: player.previous(force: true)
         case .favorite: player.perform(.favorite)
         case .shuffleAll: play(.library, shuffled: true)
         case .playlist(let id): if let id = UUID(uuidString: id) { play(.playlist(id)) }
         }
         system.refresh()
+        // iOS arka planda ses başlatma iznini yalnızca komut sürerken verir; ses gelmeden dönülürse müzik başlamaz.
+        if !wasPlaying, player.isPlaying { await player.waitUntilAudible() }
     }
 
-    private func keepAlive() {
+    private func keepAlive(seconds: UInt64 = 25) {
         var id = UIBackgroundTaskIdentifier.invalid
         func finish() {
             guard id != .invalid else { return }
@@ -120,7 +128,7 @@ final class AppModel {
         }
         id = UIApplication.shared.beginBackgroundTask(withName: "mg.komut") { finish() }
         Task {
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             finish()
         }
     }

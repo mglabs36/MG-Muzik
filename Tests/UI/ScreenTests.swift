@@ -70,20 +70,34 @@ final class ScreenTests: XCTestCase {
         app.buttons["Ayarlar"].firstMatch.tap()
         sleep(1)
         shot("07-ayarlar")
+        app.staticTexts["Görünüm"].firstMatch.tap()
         // Tema anında değişmeli
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tema' AND label CONTAINS 'Sistem'")).firstMatch.tap()
         app.buttons["Koyu"].firstMatch.tap()
         sleep(1)
         shot("08-ayarlar-koyu")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Ses"].firstMatch.tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Parça Geçişleri'")).firstMatch.tap()
         sleep(1)
         shot("09-gecisler")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.swipeUp(velocity: .slow)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ekolayzer'")).firstMatch.tap()
         sleep(1)
         shot("10-ekolayzer")
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let find = app.searchFields.firstMatch
+        find.tap()
+        find.typeText("vokal")
+        XCTAssertTrue(app.staticTexts["Vokal Kısma"].waitForExistence(timeout: 5))
+        shot("10-ayar-arama")
+        app.staticTexts["Vokal Kısma"].firstMatch.tap()
+        sleep(1)
+        shot("10-ses")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        for label in ["Cancel", "Vazgeç", "İptal", "close", "Kapat"] where app.buttons[label].exists && app.buttons[label].isHittable { app.buttons[label].firstMatch.tap(); break }
+        sleep(1)
         let about = app.staticTexts["Hakkında"].firstMatch
         for _ in 0..<15 where !(about.exists && about.frame.height > 0 && about.frame.maxY < 780) { app.swipeUp(velocity: .fast) }
         about.tap()
@@ -142,11 +156,13 @@ final class ScreenTests: XCTestCase {
         sleep(3)
         app.buttons["Ayarlar"].firstMatch.tap()
         sleep(1)
+        app.staticTexts["Kitaplık ve Müzik Ekleme"].firstMatch.tap()
         let wifi = app.staticTexts["Bilgisayardan Wi-Fi ile Aktar"].firstMatch
         for _ in 0..<14 where !(wifi.exists && wifi.frame.midY < 760) { app.swipeUp(velocity: .slow) }
         wifi.tap()
         sleep(3)
         shot("35-wifi")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let about = app.staticTexts["Hakkında"].firstMatch
         for _ in 0..<15 where !(about.exists && about.frame.height > 0 && about.frame.maxY < 780) { app.swipeUp(velocity: .fast) }
@@ -197,9 +213,6 @@ final class ScreenTests: XCTestCase {
         app.descendants(matching: .any)["mini-oynatici"].firstMatch.tap()
         sleep(3)
         shot("42-dalga-form")
-        app.buttons["Diğer işlemler"].tap()
-        sleep(1)
-        shot("43-menu")
         app.buttons["Tam Ekran"].tap()
         sleep(3)
         shot("44-tam-ekran")
@@ -215,6 +228,7 @@ final class ScreenTests: XCTestCase {
         for _ in 0..<6 where !app.buttons["Ayarlar"].isHittable { app.swipeDown() }
         app.buttons["Ayarlar"].firstMatch.tap()
         sleep(1)
+        app.staticTexts["Görünüm"].firstMatch.tap()
         app.buttons["Uygulama Simgesi"].firstMatch.tap()
         sleep(1)
         shot("46-simgeler")
@@ -223,6 +237,7 @@ final class ScreenTests: XCTestCase {
         shot("47-simge-degisti")
         let ok = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label IN {'OK', 'Tamam'}")).firstMatch
         if ok.exists { ok.tap() } else if app.alerts.buttons.firstMatch.exists { app.alerts.buttons.firstMatch.tap() }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Bitti"].firstMatch.tap()
 
@@ -308,9 +323,26 @@ final class ScreenTests: XCTestCase {
         press(back, "onceki1")
         press(back, "onceki2")
         press(forward, "sonraki4")
+        press(middle, "durdur")
+        sleep(40)
         middle.tap()
-        shot("80-durdur-hemen")
+        sleep(6)
+        shot("80-uykudan-basladi")
+        app.activate()
+        sleep(2)
+        XCTAssertTrue(app.buttons["Duraklat"].firstMatch.exists, "uykudan sonra oynatma başlamadı")
+        shot("81-uygulama-basladi")
+        XCUIDevice.shared.press(.home)
         sleep(3)
-        shot("81-durdur-son")
+        press(middle, "durdur2")
+        sleep(40)
+        forward.tap()
+        sleep(6)
+        shot("82-uykudan-sonraki")
+        app.activate()
+        sleep(2)
+        XCTAssertTrue(app.buttons["Duraklat"].firstMatch.exists, "dururken sonraki şarkı başlamadı")
+        app.buttons["Ayarlar"].firstMatch.tap()
+        shot("83-uygulama-sonraki")
     }
 }

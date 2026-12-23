@@ -94,7 +94,7 @@ final class SystemIntegration {
             let colors = await Task.detached(priority: .userInitiated) {
                 missing.map { track in
                     if let url = SharedStore.artworkURL(track.id.uuidString), !FileManager.default.fileExists(atPath: url.path),
-                       let small = ArtworkCache.image(for: track)?.thumbnail(300) { try? small.write(to: url, options: .atomic) }
+                       let small = (ArtworkCache.image(for: track) ?? CoverArt.image(for: track)).thumbnail(300) { try? small.write(to: url, options: .atomic) }
                     return (track.id, ArtworkCache.accent(for: track)?.rgbValue ?? fallback)
                 }
             }.value

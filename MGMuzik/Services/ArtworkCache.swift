@@ -18,6 +18,7 @@ enum ArtworkCache {
     static func tint(for track: Track) -> UIColor? {
         let key = track.id as NSUUID
         if let cached = tintCache.object(forKey: key) { return cached }
+        guard track.hasArtwork else { return CoverArt.look(for: track).bottom.playerTint }
         guard let color = image(for: track)?.averageColor?.playerTint else { return nil }
         tintCache.setObject(color, forKey: key)
         return color
@@ -27,6 +28,7 @@ enum ArtworkCache {
     static func accent(for track: Track) -> UIColor? {
         let key = track.id as NSUUID
         if let cached = accentCache.object(forKey: key) { return cached }
+        guard track.hasArtwork else { return CoverArt.look(for: track).top }
         guard let base = image(for: track)?.vividColor else { return nil }
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard base.getHue(&h, saturation: &s, brightness: &b, alpha: &a), s > 0.12 else { return nil }

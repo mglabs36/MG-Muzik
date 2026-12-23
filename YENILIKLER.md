@@ -1,5 +1,13 @@
 # Yenilikler
 
+## 2.4
+- Widget: müzik durmuşken oynat ve sonraki düğmeleri artık ses başlayana dek bekler, başlamazsa yeniden dener
+- Widget'taki önceki düğmesi doğrudan önceki şarkıya geçer
+- Ayarlar yenilendi: 7 başlık ve arama kutusu
+- Ekolayzer, vokal kısma ve tam ekran oynatıcıda tek dokunuşla
+- Kapaksız şarkılara kendi rengi ve baş harfi
+- Büyük arşivlerde daha hızlı kitaplık
+
 ## 2.3 düzeltmesi 2
 - Sıradaki ve önceki şarkının dosyası önceden açılır, şarkı daha çabuk başlar
 - Ayarlar → Güncelleme'de widget'ın gerçek süreleri görünür (sorunu bulmak için, geçici)
