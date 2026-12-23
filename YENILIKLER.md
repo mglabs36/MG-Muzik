@@ -2,7 +2,7 @@
 
 ## 2.3 düzeltmesi
 - Widget'ta sonraki şarkı düğmeye dokunur dokunmaz görünür, isim artık titremez
-- Önceki, durdur ve oynat düğmelerinde widget yenilemesi beklemeden isteniyor
+- Widget'taki sonraki, önceki, durdur ve beğen düğmeleri 3 saniyelik beklemeyi atlar
 
 ## 2.3
 - Widget artık şarkı geçişini beklemeden gösterir; büyük widget'ta sıradaki şarkılar ve listeler var
