@@ -18,20 +18,20 @@ def brief(x):
         return {k:(len(v) if isinstance(v,(str,list,dict)) and len(str(v))>60 else v) for k,v in d.items()}
     if isinstance(x,list):return len(x),[(i.get("artistName"),i.get("trackName"),i.get("duration"),bool(i.get("syncedLyrics")),bool(i.get("plainLyrics"))) for i in x[:3] if isinstance(i,dict)]
     return x
-dead={}
-for a,t,d in S:
-    print("##",a,"-",t,d)
-    T=[("lrclib",lambda:get("https://lrclib.net/api/search",{"track_name":t})),
-     ("simp",lambda:get("https://api-lyrics.simpmusic.org/v1/search",{"q":a+" "+t})),
-     ("simp ad",lambda:get("https://api-lyrics.simpmusic.org/v1/search/title",{"title":t})),
-     ("boidu",lambda:get("https://lyrics-api.boidu.dev/getLyrics",{"a":a,"s":t,"d":d})),
-     ("lyrist",lambda:get("https://lyrist.vercel.app/api/"+q(t)+"/"+q(a))),
-     ("liriqo",lambda:get("https://api.liriqo-alfarrizi.my.id/v1/lyrics",{"title":t,"artist":a,"duration":d})),
-     ("lyrica",lambda:get("https://test-0k.onrender.com/lyrics/",{"artist":a,"song":t},70)),
-     ("astrid",lambda:get("https://lyrics.astrid.sh/api/search/",{"q":a+" "+t}))]
-    for n,f in T:
-        if dead.get(n,0)>=3:continue
-        s,x=f()
-        if s=="x" or (isinstance(s,int) and s>=500):dead[n]=dead.get(n,0)+1
-        print("   ",n,s,str(brief(x))[:330],flush=True)
-    time.sleep(.5)
+
+def shape(x,k="",d=0):
+    if d>5:return
+    if isinstance(x,dict):
+        for a,b in list(x.items())[:30]:
+            if isinstance(b,(dict,list)):print("    "+"  "*d+a,type(b).__name__,len(b));shape(b,a,d+1)
+            else:
+                v=str(b)
+                print("    "+"  "*d+a,"=",(v[:60] if a.lower() not in("text","lyrics","plain","synced","line","words","lrc","content","value") else "<%d karakter, ilk kelime %s>"%(len(v),v.split()[0] if v.split() else "")))
+    elif isinstance(x,list) and x:shape(x[0],k,d+1)
+L="https://api.liriqo-alfarrizi.my.id/v1/lyrics"
+for n,(a,t,d) in enumerate([S[0],S[6],S[12],S[13],S[14],S[16]]):
+    print("##",a,"-",t,d);s1,x=get(L,{"title":t,"artist":a,"duration":d});print("    durum",s1);shape(x)
+extra=[("Mahsun","Yaralarini ben sarayım",222),("","Omuzumda Ağlayan Bir Sen",145),("Adamlar","Hikaye",298),("Ahmet Kaya","Olmayan Bir Şarkı Adı",200),("Tarkan","Penceremin Buğusuna",192),("Sagopa Kajmer","İnsafa Gel",279),("Maviler","Deli Zaman",218)]
+for a,t,d in extra:
+    s1,x=get(L,{"title":t,"artist":a,"duration":d});print("##ek",a,"-",t,s1,str(brief(x))[:260])
+r=urllib.request.urlopen(urllib.request.Request(L+"?title=Kuzu+Kuzu&artist=Tarkan",headers=UA));print("    basliklar",{k:v for k,v in r.headers.items() if "rate" in k.lower() or "limit" in k.lower()})
