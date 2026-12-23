@@ -49,7 +49,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                                   "Animasyonlu Kapak", "Kapak Geçiş Efekti", "Dalga Formlu İlerleme Çubuğu", "Ses Görselleştirme"]
         case .sound: return ["Parça Geçişleri", "Dolby Atmos", "Ekolayzer", "Yankı", "Vokal Kısma", "Müzik Kısma", "Ses Seviyesi Dengeleme", "Mono Ses", "Sol / Sağ Denge"]
         case .playback: return ["Sonsuz Otomatik Çalma", "Geçmişe Duyarlı Karıştırma", "Kulaklıkta Çift Dokunma", "Kulaklıkta Üç Dokunma"]
-        case .lyrics: return ["Büyük Metin", "Telaffuz", "Sözleri Otomatik İndir", "Tüm Şarkıların Sözlerini İndir", "Sözleri Dosyaya Göm"]
+        case .lyrics: return ["Büyük Metin", "Telaffuz", "Sözleri Otomatik İndir", "Tüm Şarkıların Sözlerini İndir", "Sözü Olmayan Şarkılar", "Sözleri Dosyaya Göm"]
         case .library: return ["Dinleme İstatistikleri", "Son Silinenler", "Çift Kopyaları Temizle", "Etiketleri Otomatik Düzelt", "Kullanılan Alan",
                                "Dosyalardan Seç", "Bilgisayardan Wi-Fi ile Aktar", "Music Klasörünü Yeniden Tara"]
         case .system: return ["Dynamic Island", "Kısayollar", "Siri", "Widget", "Denetim Merkezi"]
@@ -294,6 +294,7 @@ struct SettingsPageView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            NavigationLink { MissingLyricsView() } label: { Label("Sözü Olmayan Şarkılar", systemImage: "text.badge.xmark") }
             Toggle("Sözleri Dosyaya Göm", isOn: $settings.embedLyrics)
             if embedder.isRunning {
                 VStack(alignment: .leading, spacing: 8) {

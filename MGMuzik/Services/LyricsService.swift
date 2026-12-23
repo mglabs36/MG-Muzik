@@ -42,7 +42,12 @@ enum LyricsService {
     /// Sözleri indirip kaydeder. Başarılıysa ilgili ekranlara haber verir.
     static func fetchAndStore(_ track: Track) async -> LyricsOutcome {
         let (found, problem) = await fetch(track)
-        guard let found else { return problem ? .failed : .notFound }
+        guard let found else {
+            // Bağlantı veya servis hatasında işaretlenmez, sonra yeniden denenir.
+            if problem { return .failed }
+            markTried(track.id)
+            return .notFound
+        }
         LyricsStore.store(found.text, trackID: track.id)
         LyricOffsets.set(0, for: track.id)
         await MainActor.run {
@@ -55,9 +60,11 @@ enum LyricsService {
     /// Otomatik modda: sözü olmayan ve yakın zamanda denenmemiş şarkı için indirir.
     static func autoFetchIfNeeded(_ track: Track) async {
         guard !track.isLongForm, LyricsStore.raw(for: track).isEmpty, !wasTried(track.id) else { return }
-        // Bağlantı veya servis hatasında işaretlenmez, sonraki çalışta yeniden denenir.
-        if case .notFound = await fetchAndStore(track) { markTried(track.id) }
+        _ = await fetchAndStore(track)
     }
+
+    /// Aranmış ama hiçbir kaynakta bulunamamış şarkıların kimlikleri.
+    static func searchedWithoutLuck() -> Set<String> { Set(attempts().keys) }
 
     static func hasLyrics(_ track: Track) -> Bool { !LyricsStore.raw(for: track).isEmpty }
 

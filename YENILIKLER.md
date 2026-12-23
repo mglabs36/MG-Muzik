@@ -1,5 +1,8 @@
 # Yenilikler
 
+## 2.6 söz listesi
+- Ayarlar → Sözler → Sözü Olmayan Şarkılar: hangi şarkıların sözü bulunamadı, hangileri henüz aranmadı görünür
+
 ## 2.6 söz araması
 - Şarkı sözü araması genişledi: yanlış yazılmış adlar, eksik etiketler ve dosya adları da denenir
 - Daha önce sözü bulunamayan şarkılar yeniden aranır
