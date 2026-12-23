@@ -38,7 +38,8 @@ struct PlayerView: View {
         }
         .background(backgroundView)
         .sheet(item: $sheet) { item in
-            sheetContent(item)
+            // Oynatıcı hep koyudur; açık temada sayfanın zemini beyaz, yazısı açık renk kalmasın.
+            sheetContent(item).preferredColorScheme(.dark)
         }
         .onChange(of: player.currentTrack?.id) { _, id in
             if id == nil { dismiss() }

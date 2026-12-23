@@ -10,6 +10,7 @@ struct LyricsView: View {
     @State private var loaded = false
     @State private var showEditor = false
     @State private var showCard = false
+    @Environment(\.colorScheme) private var scheme
     @State private var isFetching = false
     @State private var fetchMessage: String?
     @State private var offset = 0.0
@@ -113,7 +114,7 @@ struct LyricsView: View {
                     Dictionary(uniqueKeysWithValues: lines.compactMap { line in Romanizer.romanize(line.text).map { (line.id, $0) } })
                 }.value
             }
-            .sheet(isPresented: $showCard) { LyricCardView(track: track, lyrics: lyrics, time: player.progress.time) }
+            .sheet(isPresented: $showCard) { LyricCardView(track: track, lyrics: lyrics, time: player.progress.time).preferredColorScheme(scheme) }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
                     if settings.embedLyrics {
@@ -122,6 +123,7 @@ struct LyricsView: View {
                     lyrics = LyricsStore.load(for: track)
                     loaded = true
                 }
+                .preferredColorScheme(scheme)
             }
         }
         .presentationDragIndicator(.visible)

@@ -17,7 +17,7 @@ final class StemService: ObservableObject {
     var playhead = 0.0
 
     static let longest = 15.0 * 60
-    private static let cacheLimit = 800_000_000
+    private nonisolated static let cacheLimit = 800_000_000
     private(set) var wantedTracks: [Track] = []
     private var wanted: [Track] { get { wantedTracks } set { wantedTracks = newValue } }
     private var songs: [UUID: StemSong] = [:]

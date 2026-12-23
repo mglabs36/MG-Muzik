@@ -272,7 +272,7 @@ final class ScreenTests: XCTestCase {
         sleep(2)
         shot("51-soz-karti")
         app.buttons["Kapak"].firstMatch.tap()
-        app.staticTexts["Şehrin ışıkları geride"].firstMatch.tap()
+        app.buttons["Şehrin ışıkları geride"].firstMatch.tap()
         sleep(1)
         shot("52-soz-karti-kapak")
         XCTAssertTrue(app.buttons["Paylaş"].firstMatch.exists)
