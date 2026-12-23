@@ -91,7 +91,9 @@ jobs:
                   if a["exportedFileName"].endswith((".png", ".jpg", ".jpeg", ".heic")):
                       subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "1100", "shots/" + a["exportedFileName"], "--out", f"out/{name}.jpg"], stdout=subprocess.DEVNULL)
           PY
-          cp ui.log sistem.log ekran.mp4 kayit-basi.txt out/ || true
+          avconvert -p Preset960x540 -s ekran.mp4 -o out/ekran.mp4 || split -b 45m ekran.mp4 out/ekran-parca-
+          ls -la out/ekran*
+          cp ui.log sistem.log kayit-basi.txt out/ || true
           cd out && git init -q -b test-ekranlari && git add -A
           git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm test
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" test-ekranlari
