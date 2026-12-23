@@ -150,20 +150,19 @@ struct PlayerView: View {
 
     /// Sık kullanılan ses araçları; menüye girmeden tek dokunuşla açılır.
     private var tools: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Button { sheet = .equalizer } label: { tool("Ekolayzer", "slider.vertical.3", on: false) }
-                Menu { CutPicker(title: "Vokal Kısma", value: $settings.vocalCut) } label: { tool("Vokal", "music.mic", on: settings.vocalCut > 0) }
-                    .accessibilityLabel("Vokal kısma")
-                Menu { CutPicker(title: "Müzik Kısma", value: $settings.musicCut) } label: { tool("Müzik", "pianokeys", on: settings.musicCut > 0) }
-                    .accessibilityLabel("Müzik kısma")
-                Button(action: markLoop) { tool(loopTitle, "repeat", on: player.loop != nil) }
-                    .accessibilityLabel(loopLabel)
-                Button { immersive = true } label: { tool("Tam Ekran", "arrow.up.left.and.arrow.down.right", on: false) }
-            }
-            .buttonStyle(.plain)
-            SeparationNote(stems: player.stems)
+        HStack(spacing: 8) {
+            Button { sheet = .equalizer } label: { tool("Ekolayzer", "slider.vertical.3", on: false) }
+            Menu { CutPicker(title: "Vokal Kısma", value: $settings.vocalCut) } label: { tool("Vokal", "music.mic", on: settings.vocalCut > 0) }
+                .accessibilityLabel("Vokal kısma")
+            Menu { CutPicker(title: "Müzik Kısma", value: $settings.musicCut) } label: { tool("Müzik", "pianokeys", on: settings.musicCut > 0) }
+                .accessibilityLabel("Müzik kısma")
+            Button(action: markLoop) { tool(loopTitle, "repeat", on: player.loop != nil) }
+                .accessibilityLabel(loopLabel)
+            Button { immersive = true } label: { tool("Tam Ekran", "arrow.up.left.and.arrow.down.right", on: false) }
         }
+        .buttonStyle(.plain)
+        // Yazı çıkıp kaybolurken ekranın geri kalanı oynamasın diye düğmelerin altına bindirilir.
+        .overlay(alignment: .bottom) { SeparationNote(stems: player.stems).fixedSize().offset(y: 22) }
     }
 
     private func markLoop() {

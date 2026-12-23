@@ -330,15 +330,17 @@ final class ScreenTests: XCTestCase {
         sleep(1)
         XCTAssertFalse(bar.exists)
 
+        // Yavaş test makinesinde şarkı ayırma bitmeden sona ermesin.
+        app.buttons["Duraklat"].firstMatch.tap()
         app.buttons["Müzik kısma"].firstMatch.tap()
         sleep(1)
         shot("58-muzik-kisma")
         app.buttons["Tamamen"].firstMatch.tap()
-        sleep(2)
-        shot("59-ayriliyor")
         let note = app.staticTexts["ayirma-durumu"].firstMatch
-        XCTAssertTrue(note.exists, "ilerleme görünmedi")
-        for _ in 0..<60 where note.exists { sleep(2) }
+        let shown = note.waitForExistence(timeout: 15)
+        shot("59-ayriliyor")
+        XCTAssertTrue(shown, "ilerleme görünmedi")
+        for _ in 0..<120 where note.exists { sleep(2) }
         shot("59-ayrildi")
         XCTAssertFalse(note.exists, "ayırma bitmedi: \(note.exists ? note.label : "")")
         app.buttons["Müzik kısma"].firstMatch.tap()
