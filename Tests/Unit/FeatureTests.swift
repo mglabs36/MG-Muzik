@@ -190,7 +190,8 @@ final class FeatureTests: XCTestCase {
         let saved = library.tracks
         defer { library.tracks = saved }
         func song(_ title: String, _ artist: String, _ album: String) -> Track {
-            Track(id: UUID(), title: title, artist: artist, album: album, fileName: title + ".mp3", duration: 100, hasArtwork: false)
+            Track(id: UUID(), title: title, artist: artist, album: album, fileName: title + ".mp3", duration: 100, hasArtwork: false, isFavorite: false,
+                  addedAt: Date(), playCount: 0, lastPlayedAt: nil, listenedSeconds: 0)
         }
         library.tracks = [song("Z", "Tarkan", "Karma"), song("A", "Tarkan", "Karma"), song("B", "Sezen", "Git")]
         XCTAssertEqual(library.albums.map(\.name), ["Git", "Karma"])
