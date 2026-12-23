@@ -66,9 +66,14 @@ jobs:
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/MGMuzik.app
           DATA=$(xcrun simctl get_app_container "$SIM" com.mgmuzik.app data)
           mkdir -p "$DATA/Documents/Music/Yol Müzikleri"; mv songs/Uzun* "$DATA/Documents/Music/Yol Müzikleri/"; cp songs/* "$DATA/Documents/Music/"
+          xcrun simctl io "$SIM" recordVideo --codec h264 --force ekran.mp4 > kayit.log 2>&1 & REC=$!
+          for _ in $(seq 300); do grep -q "Recording started" kayit.log && break; sleep 0.1; done
+          python3 -c "import datetime;print(datetime.datetime.now().strftime('%H:%M:%S.%f'))" > kayit-basi.txt
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
             -destination "id=$SIM" -only-testing:MGUITests${{ inputs.only && format('/ScreenTests/{0}', inputs.only) }} -resultBundlePath ui.xcresult > ui.log 2>&1 || CODE=$?
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" ui.log | head -80
+          kill -INT $REC; wait $REC || true; ls -la ekran.mp4
+          xcrun simctl spawn "$SIM" log show --last 5m --style compact --predicate 'eventMessage CONTAINS "MGLOG" OR (process == "chronod" AND eventMessage CONTAINS "NowPlaying")' > sistem.log 2>&1 || true
           mkdir -p shots; xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
           exit ${CODE:-0}
 
@@ -86,7 +91,7 @@ jobs:
                   if a["exportedFileName"].endswith((".png", ".jpg", ".jpeg", ".heic")):
                       subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "1100", "shots/" + a["exportedFileName"], "--out", f"out/{name}.jpg"], stdout=subprocess.DEVNULL)
           PY
-          cp ui.log unit.log out/ || true
+          cp ui.log sistem.log ekran.mp4 kayit-basi.txt out/ || true
           cd out && git init -q -b test-ekranlari && git add -A
           git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm test
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" test-ekranlari

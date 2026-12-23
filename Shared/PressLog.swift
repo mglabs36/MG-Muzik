@@ -25,11 +25,12 @@ enum PressLog {
         return (time, String(parts[1]))
     }
 
-    static func press(_ route: String) { write("\(Date().timeIntervalSince1970) \(route)", "basis") }
+    static func press(_ route: String) { mgLog.notice("MGLOG basis \(route, privacy: .public)"); write("\(Date().timeIntervalSince1970) \(route)", "basis") }
 
     /// Son basıştan sonraki ilk olay kaydedilir.
     static func mark(_ step: Step) {
         let now = Date().timeIntervalSince1970
+        mgLog.notice("MGLOG \(step.rawValue, privacy: .public) \(SharedStore.load().title, privacy: .public)")
         guard let press = pressed, now - press.time < 15, (read(step.rawValue).flatMap(Double.init) ?? 0) < press.time else { return }
         write("\(now)", step.rawValue)
     }

@@ -1,5 +1,8 @@
 import Foundation
 import ActivityKit
+import os
+
+let mgLog = Logger(subsystem: "com.mgmuzik.app", category: "olcum")
 
 /// Widget'ta gösterilen tek şarkı.
 struct SharedTrack: Codable, Equatable {

@@ -291,16 +291,10 @@ final class ScreenTests: XCTestCase {
         }
         let forward = spot("Sonraki"), back = spot("Önceki"), middle = spot("Duraklat")
         func press(_ place: XCUICoordinate, _ name: String) {
+            let df = DateFormatter(); df.dateFormat = "HH:mm:ss.SSS"
+            print("MGLOG DOKUNUS", name, df.string(from: Date()))
             place.tap()
-            let start = Date()
-            var line: [String] = []
-            for i in 0..<14 {
-                let on = home.switches.matching(NSPredicate(format: "label == 'Sonraki' AND value == '1'")).firstMatch.exists ? "1" : "0"
-                let texts = ["Gece Treni", "Sahil Yolu", "Uzun Yol", "Deneme Grubu - Yavaş Dalga"].filter { home.staticTexts[$0].exists }
-                line.append("\(Int(Date().timeIntervalSince(start) * 1000)):\(on):\(texts.joined(separator: "+"))")
-                if i == 0 { shot("7-\(name)") }
-            }
-            print("MGLOG", name, line.joined(separator: " | "))
+            sleep(7)
         }
         press(forward, "sonraki1")
         press(forward, "sonraki2")

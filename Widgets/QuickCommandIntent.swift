@@ -15,6 +15,7 @@ struct QuickCommandIntent: AppIntent {
     init(_ kind: QuickCommand) { command = kind.rawValue }
 
     func perform() async throws -> some IntentResult {
+        defer { mgLog.notice("MGLOG perform bitti") }
         guard let kind = QuickCommand(rawValue: command) else { return .result() }
         PressLog.press("widget")
         let before = QuickSignal.answer
