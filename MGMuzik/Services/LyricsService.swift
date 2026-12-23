@@ -34,7 +34,7 @@ enum LyricsService {
     private enum Problem: Error { case unavailable }
 
     private static let sources = ["https://lrclib.net/api", "https://api.lrcmux.dev/compat/lrclib/api"]
-    private static let triedKey = "mg.lyrics.tried.v3"
+    private static let triedKey = "mg.lyrics.tried.v4"
     private static let retryAfter: Double = 14 * 86400
 
     // MARK: - Dışarı açılan işlemler
@@ -48,13 +48,60 @@ enum LyricsService {
             markTried(track.id)
             return .notFound
         }
-        LyricsStore.store(found.text, trackID: track.id)
+        await use(found.text, for: track)
+        return .found(synced: found.synced)
+    }
+
+    /// Sözü kaydeder, ekranlara haber verir ve ayar açıksa dosyaya da yazar.
+    static func use(_ text: String, for track: Track) async {
+        LyricsStore.store(text, trackID: track.id)
         LyricOffsets.set(0, for: track.id)
         await MainActor.run {
             NotificationCenter.default.post(name: .mgLyricsUpdated, object: track.id)
         }
         if AppSettings.shared.embedLyrics { _ = await LyricsEmbedder.embed(track) }
-        return .found(synced: found.synced)
+    }
+
+    // MARK: - Başka yorumcular
+
+    struct Version: Identifiable {
+        let id = UUID()
+        let title: String
+        let artist: String
+        let text: String
+        /// Şarkı adının tutma oranı
+        let match: Double
+
+        var preview: String { text.split(separator: "\n").filter { !String($0).isBlank }.prefix(2).joined(separator: " / ") }
+    }
+
+    /// Aynı adlı şarkıyı söyleyen herkes. Söyleyiş hızı farklı olduğundan söz hep süresiz metin olarak verilir.
+    static func otherVersions(of track: Track) async -> [Version] {
+        var titles: [String] = [], out: [Version] = [], seen = Set<String>()
+        for query in TitleCleaner.queries(title: track.title, artist: track.hasKnownArtist ? track.artist : nil) where !titles.contains(query.title) { titles.append(query.title) }
+        for title in titles.prefix(3) {
+            for request in [["track_name": title], ["q": title]] {
+                guard let data = try? await patientGet(sources[0] + "/search", request), let items = try? JSONDecoder().decode([Item].self, from: data) else { continue }
+                for item in items where item.instrumental != true {
+                    guard let text = item.plain ?? item.synced.map(LyricsStore.stripTimes), let artist = item.artistName, let name = item.trackName else { continue }
+                    let match = titleLikeness(item, SongQuery(artist: "", title: title))
+                    guard match >= 0.6, seen.insert(artist.searchKey).inserted else { continue }
+                    out.append(Version(title: name, artist: artist, text: text, match: match))
+                }
+            }
+            if Task.isCancelled { break }
+        }
+        return Array(out.sorted { $0.match > $1.match }.prefix(20))
+    }
+
+    /// Adı uzun ve kendine özgü şarkılarda (çoğu türkü ve yeniden yorum) başka yorumcunun sözü kendiliğinden kullanılır.
+    /// Sanatçısı bilinmeyen şarkıda benzer adlı başka bir şarkıyla karışabileceğinden yapılmaz.
+    private static func borrowed(_ track: Track) async -> Found? {
+        guard track.hasKnownArtist else { return nil }
+        guard let title = TitleCleaner.queries(title: track.title, artist: track.artist).last?.title else { return nil }
+        let words = title.searchKey.split { !$0.isLetter && !$0.isNumber }
+        guard words.count >= 3, words.joined().count >= 12 else { return nil }
+        return await otherVersions(of: track).first { $0.match >= 0.95 }.map { Found(text: $0.text, synced: false) }
     }
 
     /// Otomatik modda: sözü olmayan ve yakın zamanda denenmemiş şarkı için indirir.
@@ -157,6 +204,7 @@ enum LyricsService {
                 problem = true
             }
         }
+        if let found = await borrowed(track) { return (found, false) }
         return (nil, problem)
     }
 

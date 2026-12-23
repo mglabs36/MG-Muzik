@@ -1,5 +1,9 @@
 # Yenilikler
 
+## 2.6 yorumcular
+- Söz bulunamayınca aynı şarkıyı söyleyen diğer yorumcuların sözü kullanılır
+- Söz ekranında yeni: Diğer Yorumculardan Seç
+
 ## 2.6 söz listesi
 - Ayarlar → Sözler → Sözü Olmayan Şarkılar: hangi şarkıların sözü bulunamadı, hangileri henüz aranmadı görünür
 

@@ -10,6 +10,7 @@ struct LyricsView: View {
     @State private var loaded = false
     @State private var showEditor = false
     @State private var card: LyricCardContent?
+    @State private var showVersions = false
     @Environment(\.colorScheme) private var scheme
     @State private var isFetching = false
     @State private var fetchMessage: String?
@@ -47,6 +48,9 @@ struct LyricsView: View {
                                     .font(.headline)
                                 }
                                 .disabled(isFetching)
+                                Button { showVersions = true } label: { Label("Diğer Yorumculardan Seç", systemImage: "person.2") }
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.top, 6)
                                 if let message = fetchMessage {
                                     Text(message)
                                         .font(.footnote)
@@ -114,6 +118,13 @@ struct LyricsView: View {
                     Dictionary(uniqueKeysWithValues: lines.compactMap { line in Romanizer.romanize(line.text).map { (line.id, $0) } })
                 }.value
             }
+            .sheet(isPresented: $showVersions) {
+                OtherVersionsView(track: track) {
+                    lyrics = LyricsStore.load(for: track)
+                    loaded = true
+                }
+                .preferredColorScheme(scheme)
+            }
             .sheet(item: $card) { LyricCardView(content: $0).preferredColorScheme(scheme) }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
@@ -177,7 +188,7 @@ extension LyricsView {
             loaded = true
             Haptics.success()
         case .notFound:
-            fetchMessage = "Bu şarkı için çevrimiçi söz bulunamadı. Şarkı adı ve sanatçıyı düzenleyip tekrar deneyebilirsin."
+            fetchMessage = "Bu şarkı için çevrimiçi söz bulunamadı. Aynı şarkıyı başkası da söylediyse “Diğer Yorumculardan Seç”i dene."
         case .failed:
             fetchMessage = "İnternete bağlanılamadı. Bağlantını kontrol edip tekrar dene."
         }
