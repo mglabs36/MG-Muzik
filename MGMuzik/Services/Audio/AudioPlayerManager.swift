@@ -27,6 +27,11 @@ struct PlayerSession: Codable {
     var userQueueIDs: [UUID]?
 }
 
+struct LoopRange: Equatable {
+    var start: Double
+    var end: Double?
+}
+
 struct PlayEvent {
     let id: UUID
     let seconds: Double
@@ -43,6 +48,10 @@ final class AudioPlayerManager: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var duration: Double = 0
     @Published private(set) var sleepTimerEnd: Date?
+    /// Açıksa çalan şarkı bitince müzik durur.
+    @Published private(set) var stopsAfterTrack = false
+    /// A–B tekrarı: önce başlangıç, sonra bitiş işaretlenir.
+    @Published private(set) var loop: LoopRange?
     @Published private(set) var anchorID: UUID?
     @Published private(set) var playbackRate: Float = 1.0
     @Published private(set) var isLongForm = false
@@ -58,6 +67,7 @@ final class AudioPlayerManager: ObservableObject {
     let progress = PlaybackProgress()
     let equalizer = EqualizerModel()
     let graph = AudioGraph()
+    let stems = StemService()
 
     /// Bir şarkı çalmaya başladığında kimliğini yayınlar.
     let trackStarted = PassthroughSubject<UUID, Never>()
@@ -114,6 +124,7 @@ final class AudioPlayerManager: ObservableObject {
         observeSystem()
         observeSettings()
         applyEffects()
+        stems.changed = { [weak self] in self?.attachStems() }
     }
 
     /// Ana listede, çalan şarkıdan sonra gelenler.
@@ -327,6 +338,25 @@ final class AudioPlayerManager: ObservableObject {
         saveSession()
     }
 
+    func removeFromUpcoming(at offsets: IndexSet) {
+        guard let index = anchorIndex else { return }
+        let base = index + 1, places = IndexSet(offsets.map { $0 + base }.filter { queue.indices.contains($0) })
+        let gone = places.map { queue[$0].id }
+        queue.remove(atOffsets: places)
+        // Karıştırma kapatılınca çıkarılan şarkı geri gelmesin.
+        if isShuffled { for id in gone { if let i = originalQueue.firstIndex(where: { $0.id == id }) { originalQueue.remove(at: i) } } }
+        cancelUpcoming()
+        saveSession()
+    }
+
+    func moveUpcoming(from source: IndexSet, to destination: Int) {
+        guard let index = anchorIndex else { return }
+        let base = index + 1
+        queue.move(fromOffsets: IndexSet(source.map { $0 + base }), toOffset: destination + base)
+        cancelUpcoming()
+        saveSession()
+    }
+
     func trackRemoved(_ track: Track) {
         opened.removeAll()
         if anchorID == track.id, currentTrack?.id != track.id, let i = anchorIndex {
@@ -336,6 +366,7 @@ final class AudioPlayerManager: ObservableObject {
         userQueue.removeAll { $0.id == track.id }
         history.removeAll { $0.id == track.id }
         originalQueue.removeAll { $0.id == track.id }
+        stems.want(stems.wantedTracks.filter { $0.id != track.id })
         cancelUpcoming()
         if currentTrack?.id == track.id { stop() }
     }
@@ -351,6 +382,9 @@ final class AudioPlayerManager: ObservableObject {
         stopTicker()
         currentTrack = nil
         anchorID = nil
+        loop = nil
+        stopsAfterTrack = false
+        stems.want([])
         isPlaying = false
         isLongForm = false
         isDolby = false
@@ -368,6 +402,7 @@ final class AudioPlayerManager: ObservableObject {
         sleepTimer?.invalidate()
         sleepTimer = nil
         sleepTimerEnd = nil
+        stopsAfterTrack = false
         guard let minutes else { return }
         let interval = Double(minutes) * 60
         sleepTimerEnd = Date().addingTimeInterval(interval)
@@ -380,6 +415,57 @@ final class AudioPlayerManager: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         sleepTimer = timer
+    }
+
+    /// Çalan şarkı yarıda kesilmeden bitince durur.
+    func stopAfterTrack() {
+        setSleepTimer(minutes: nil)
+        stopsAfterTrack = true
+        cancelUpcoming()
+    }
+
+    // MARK: - A–B tekrarı
+
+    /// İlk basış başlangıcı, ikincisi bitişi işaretler, üçüncüsü kapatır.
+    func markLoop() {
+        syncTime()
+        let now = progress.time
+        guard let current = loop else { loop = LoopRange(start: now, end: nil); return }
+        guard current.end == nil else { clearLoop(); return }
+        // Geri sarılıp işaretlendiyse iki uç yer değiştirir; çok kısa aralık kullanılamaz.
+        let start = min(current.start, now), end = max(current.start, now)
+        guard end - start >= 1 else { return }
+        loop = LoopRange(start: start, end: end)
+        cancelUpcoming()
+        seek(to: start)
+    }
+
+    func clearLoop() {
+        loop = nil
+        loopTimer?.cancel()
+        loopTimer = nil
+    }
+
+    private var loopTimer: DispatchSourceTimer?
+
+    /// Bitişe az kala tam ana kurulur; böylece tekrar noktası çeyrek saniyelik saate bağlı kalmaz.
+    private func scheduleLoop(at time: Double) {
+        guard let loop, let end = loop.end, loopTimer == nil else { return }
+        let wait = (end - time) / Double(playbackRate)
+        guard wait < 0.6 else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + max(0, wait), leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.loopTimer = nil
+                // Bu arada başka yere sarılmış ya da durdurulmuş olabilir.
+                guard let range = self.loop, let end = range.end, self.isPlaying, let voice = self.voice, voice.currentTime >= end - 0.1 else { return }
+                self.seek(to: range.start)
+            }
+        }
+        timer.resume()
+        loopTimer = timer
     }
 
     // MARK: - Oturumu hatırlama
@@ -500,6 +586,7 @@ final class AudioPlayerManager: ObservableObject {
 
     /// Ekranda ve kilit ekranında görünen şarkıyı değiştirir.
     private func present(_ track: Track, anchor: Bool) {
+        if currentTrack?.id != track.id { clearLoop() }
         if anchor { anchorID = track.id }
         equalizer.activate(track.id)
         chapters = []
@@ -522,7 +609,7 @@ final class AudioPlayerManager: ObservableObject {
         let made: PlaybackVoice?
         switch source {
         case .engine(let file):
-            made = EngineVoice(graph: graph, file: file, start: start, end: end)
+            made = EngineVoice(graph: graph, file: file, start: start, end: end, stems: stemFeed(for: track))
         case .stream(let url, let seconds, let dolby):
             made = StreamVoice(url: url, duration: seconds, isDolby: dolby, mode: settings.dolby, start: start)
         }
@@ -552,6 +639,8 @@ final class AudioPlayerManager: ObservableObject {
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.openNeighbours() } }
         voice = new
         isDolby = new.isDolby
+        stems.playhead = new.currentTime
+        updateStems()
         if new.duration > 0 { duration = new.duration }
         new.onEnd = { [weak self, weak new] in
             guard let self, let new, self.voice === new else { return }
@@ -560,6 +649,19 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     private func voiceEnded() {
+        if let loop, loop.end != nil {
+            voice?.seek(to: loop.start)
+            voice?.play()
+            progress.time = loop.start
+            lastTick = -1
+            updateNowPlaying()
+            return
+        }
+        if stopsAfterTrack {
+            stopsAfterTrack = false
+            stopAtEnd()
+            return
+        }
         if let item = upcomingItem, item.voice != nil {
             commit()
             return
@@ -618,6 +720,20 @@ final class AudioPlayerManager: ObservableObject {
         if let current = currentTrack, current.id != next.track.id { pushHistory(current) }
     }
 
+    /// Sıradaki şarkıyı açar ama çalmaz.
+    private func stopAtEnd() {
+        guard let next = peekNext(auto: true) else {
+            endListening(completed: true)
+            pause()
+            seek(to: 0)
+            return
+        }
+        endListening(completed: true)
+        if repeatMode != .one { consume(next) }
+        pause()
+        load(next.track, anchor: !next.fromUserQueue, autoplay: false, startAt: 0)
+    }
+
     private func advance(auto: Bool) {
         guard currentTrack != nil else { return }
         guard let next = peekNext(auto: auto) else {
@@ -651,7 +767,7 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     private func prepareUpcoming(at time: Double) {
-        guard upcomingItem == nil, isPlaying, fadeTimer == nil, let current = currentTrack, duration > 5,
+        guard upcomingItem == nil, !stopsAfterTrack, loop?.end == nil, isPlaying, fadeTimer == nil, let current = currentTrack, duration > 5,
               (analysis(current.id)?.audibleEnd ?? duration) - time < 40, let next = peekNext(auto: true) else { return }
         let plan = TransitionPlanner.plan(
             from: current, to: next.track, duration: duration,
@@ -806,7 +922,45 @@ final class AudioPlayerManager: ObservableObject {
         graph.apply(equalizer)
         graph.apply(reverb: settings.reverb, amount: settings.reverbAmount)
         graph.apply(mono: settings.monoAudio, balance: settings.balance)
-        graph.apply(vocalCut: settings.vocalCut)
+        updateStems()
+    }
+
+    // MARK: - Vokal / müzik ayırma
+
+    var separates: Bool { settings.vocalCut > 0 || settings.musicCut > 0 }
+
+    /// Dolby ve çok kanallı dosyalar motorla çalınmadığından ayrılamaz.
+    var canSeparate: Bool { voice == nil || voice is EngineVoice }
+
+    private func stemFeed(for track: Track) -> StemFeed? {
+        guard separates, let song = stems.song(track.id) ?? StemSong.cached(track.id) else { return nil }
+        return StemFeed(song: song, levels: stems.levels)
+    }
+
+    private func updateStems() {
+        guard separates, let track = currentTrack, canSeparate else {
+            stems.want([])
+            detachStems()
+            return
+        }
+        stems.levels.value = StemLevels.Value(music: Float(1 - settings.musicCut), vocal: Float(1 - settings.vocalCut))
+        stems.want([track] + (upNext.first.map { $0.id == track.id ? [] : [resolve($0.id) ?? $0] } ?? []))
+        attachStems()
+    }
+
+    private func detachStems() {
+        for item in [voice, upcomingItem?.voice] { (item as? EngineVoice)?.setStems(nil) }
+    }
+
+    /// Çözülen şarkıyı çalan sese bağlar. Sıradaki şarkı tam zamanlı kurulmuşsa ona dokunulmaz.
+    private func attachStems() {
+        guard separates else { return }
+        func attach(_ target: PlaybackVoice?, _ track: Track?) {
+            guard let engine = target as? EngineVoice, let track, let song = stems.song(track.id), engine.stemSong !== song else { return }
+            engine.setStems(StemFeed(song: song, levels: stems.levels))
+        }
+        attach(voice, currentTrack)
+        if upcomingItem?.startHost == nil { attach(upcomingItem?.voice, upcomingItem?.track) }
     }
 
     private func observeSettings() {
@@ -821,7 +975,8 @@ final class AudioPlayerManager: ObservableObject {
         on(settings.$reverbAmount) { $0.graph.apply(reverb: $0.settings.reverb, amount: $0.settings.reverbAmount) }
         on(settings.$monoAudio) { $0.graph.apply(mono: $0.settings.monoAudio, balance: $0.settings.balance) }
         on(settings.$balance) { $0.graph.apply(mono: $0.settings.monoAudio, balance: $0.settings.balance) }
-        on(settings.$vocalCut) { $0.graph.apply(vocalCut: $0.settings.vocalCut) }
+        on(settings.$vocalCut) { $0.updateStems() }
+        on(settings.$musicCut) { $0.updateStems() }
         on(settings.$normalization) { $0.applyGain() }
         on(settings.$transitionsEnabled) { $0.cancelUpcoming() }
         on(settings.$transitionStyle) { $0.cancelUpcoming() }
@@ -871,6 +1026,8 @@ final class AudioPlayerManager: ObservableObject {
             duration = voice.duration
             updateNowPlaying()
         }
+        stems.playhead = time
+        scheduleLoop(at: time)
         prepareUpcoming(at: time)
         scheduleUpcoming(at: time)
         if Date().timeIntervalSince(lastPersist) > 10 {

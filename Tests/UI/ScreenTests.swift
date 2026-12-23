@@ -251,6 +251,88 @@ final class ScreenTests: XCTestCase {
         shot("49-ana-ekran-tek-ada")
     }
 
+    /// Sıra düzenleme, vokal / müzik kısma, A–B, şarkı bitince dur ve söz kartı
+    func testVersion25() {
+        app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Karışık Çal"].waitForExistence(timeout: 40))
+        app.tabBars.buttons["Kitaplık"].tap()
+        app.staticTexts["Şarkılar"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Gece Treni"].waitForExistence(timeout: 10))
+        app.staticTexts["Gece Treni"].firstMatch.tap()
+        sleep(1)
+        app.descendants(matching: .any)["mini-oynatici"].firstMatch.tap()
+        sleep(2)
+        shot("50-araclar")
+
+        app.buttons["Şarkı sözleri"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Söz seçenekleri"].firstMatch.tap()
+        app.buttons["Söz Kartı Oluştur"].firstMatch.tap()
+        sleep(2)
+        shot("51-soz-karti")
+        app.buttons["Kapak"].firstMatch.tap()
+        app.staticTexts["Şehrin ışıkları geride"].firstMatch.tap()
+        sleep(1)
+        shot("52-soz-karti-kapak")
+        XCTAssertTrue(app.buttons["Paylaş"].firstMatch.exists)
+        app.buttons["Paylaş"].firstMatch.tap()
+        sleep(3)
+        shot("53-soz-karti-paylas")
+        app.swipeDown(velocity: .fast)
+        sleep(1)
+        if app.buttons["Paylaş"].firstMatch.exists { app.navigationBars["Söz Kartı"].buttons["Kapat"].tap() }
+        sleep(1)
+        app.buttons["Bitti"].firstMatch.tap()
+        sleep(1)
+
+        app.buttons["A–B tekrarı: başlangıcı işaretle"].firstMatch.tap()
+        sleep(4)
+        app.buttons["A–B tekrarı: bitişi işaretle"].firstMatch.tap()
+        sleep(1)
+        shot("54-ab")
+        app.buttons["A–B tekrarını kapat"].firstMatch.tap()
+        app.buttons["Uyku zamanlayıcısı"].firstMatch.tap()
+        app.buttons["Şarkı Bitince Dur"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Uyku zamanlayıcısı"].firstMatch.tap()
+        sleep(1)
+        shot("55-uyku")
+        app.buttons["Zamanlayıcıyı Kapat"].firstMatch.tap()
+
+        app.buttons["Sıradaki şarkılar"].firstMatch.tap()
+        sleep(1)
+        let before = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sahil Yolu' OR label CONTAINS 'Uzun Yol' OR label CONTAINS 'Yavaş Dalga'")).count
+        app.buttons.matching(NSPredicate(format: "label IN {'Edit', 'Düzenle'}")).firstMatch.tap()
+        sleep(1)
+        shot("56-sira-duzenle")
+        let remove = app.images["minus.circle.fill"].firstMatch.exists ? app.images["minus.circle.fill"].firstMatch
+            : app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove' OR label BEGINSWITH 'Sil' OR label BEGINSWITH 'Delete' OR label BEGINSWITH 'Kaldır'")).firstMatch
+        XCTAssertTrue(remove.exists, "Düzenle silme düğmelerini açmadı")
+        remove.tap()
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label IN {'Delete', 'Sil'}")).firstMatch.tap()
+        sleep(1)
+        shot("57-sira-silindi")
+        XCTAssertLessThan(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sahil Yolu' OR label CONTAINS 'Uzun Yol' OR label CONTAINS 'Yavaş Dalga'")).count, before)
+        app.navigationBars["Sıradaki"].buttons["Bitti"].firstMatch.tap()
+        sleep(1)
+
+        app.buttons["Müzik kısma"].firstMatch.tap()
+        sleep(1)
+        shot("58-muzik-kisma")
+        app.buttons["Tamamen"].firstMatch.tap()
+        sleep(2)
+        shot("59-ayriliyor")
+        let note = app.staticTexts["ayirma-durumu"].firstMatch
+        XCTAssertTrue(note.exists, "ilerleme görünmedi")
+        for _ in 0..<60 where note.exists { sleep(2) }
+        shot("59-ayrildi")
+        XCTAssertFalse(note.exists, "ayırma bitmedi: \(note.exists ? note.label : "")")
+        app.buttons["Müzik kısma"].firstMatch.tap()
+        app.buttons["Kapalı"].firstMatch.tap()
+    }
+
     /// Widget'ı ana ekrana ekler, düğmelere basar ve ekrana yansıma süresini ölçer.
     func testWidget() {
         app = XCUIApplication()

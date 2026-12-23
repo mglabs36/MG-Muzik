@@ -222,7 +222,9 @@ final class AppSettings: ObservableObject {
     @Published var reverbAmount: Double { didSet { save(reverbAmount, "reverbAmount") } }
 
     /// 0 kapalı ... 1 en güçlü
-    @Published var vocalCut: Double { didSet { save(vocalCut, "vocalCut") } }
+    @Published var vocalCut: Double { didSet { save(vocalCut, "vocalCut"); if vocalCut > 0, musicCut > 0 { musicCut = 0 } } }
+    /// 0 kapalı ... 1 yalnızca vokal kalır. İkisi birden kısılırsa ses kalmayacağından biri açılınca öteki kapanır.
+    @Published var musicCut: Double { didSet { save(musicCut, "musicCut"); if musicCut > 0, vocalCut > 0 { vocalCut = 0 } } }
 
     // Çalma
     @Published var endlessPlay: Bool { didSet { save(endlessPlay, "endless") } }
@@ -271,7 +273,9 @@ final class AppSettings: ObservableObject {
         balance = number("balance", 0)
         reverb = pick("reverb", .off)
         reverbAmount = number("reverbAmount", 20)
-        vocalCut = min(1, max(0, number("vocalCut", 0)))
+        let vocal = min(1, max(0, number("vocalCut", 0)))
+        vocalCut = vocal
+        musicCut = vocal > 0 ? 0 : min(1, max(0, number("musicCut", 0)))
         endlessPlay = flag("endless", true)
         smartShuffle = flag("smartShuffle", true)
         doubleTap = pick("doubleTap", .next)

@@ -9,6 +9,7 @@ struct LyricsView: View {
     @State private var lyrics = Lyrics.empty
     @State private var loaded = false
     @State private var showEditor = false
+    @State private var showCard = false
     @State private var isFetching = false
     @State private var fetchMessage: String?
     @State private var offset = 0.0
@@ -77,6 +78,9 @@ struct LyricsView: View {
                         if lyrics.isSynced {
                             Button { withAnimation { showOffset.toggle() } } label: { Label("Zamanlamayı Ayarla", systemImage: "timer") }
                         }
+                        if !lyrics.lines.isEmpty {
+                            Button { showCard = true } label: { Label("Söz Kartı Oluştur", systemImage: "photo.on.rectangle.angled") }
+                        }
                         Divider()
                         Button { showEditor = true } label: { Label("Sözleri Düzenle", systemImage: "pencil") }
                         Button { Task { await downloadLyrics() } } label: { Label("Çevrimiçi Yeniden Ara", systemImage: "arrow.down.circle") }
@@ -109,6 +113,7 @@ struct LyricsView: View {
                     Dictionary(uniqueKeysWithValues: lines.compactMap { line in Romanizer.romanize(line.text).map { (line.id, $0) } })
                 }.value
             }
+            .sheet(isPresented: $showCard) { LyricCardView(track: track, lyrics: lyrics, time: player.progress.time) }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
                     if settings.embedLyrics {

@@ -8,7 +8,7 @@ on:
         type: string
         default: macos-latest
       only:
-        description: Yalnızca bu ekran testi; birim yazılırsa yalnızca birim testleri (boşsa hepsi)
+        description: Yalnızca bu ekran testi; birim yazılırsa yalnızca birim testleri, birim-ayirma yazılırsa yalnızca ayırma testleri (boşsa hepsi)
         type: string
         default: ""
 
@@ -50,22 +50,31 @@ jobs:
           xcrun simctl boot "$ID"; (xcrun simctl bootstatus "$ID" -b & P=$!; for _ in $(seq 90); do kill -0 $P 2>/dev/null || exit 0; sleep 10; done; echo "Simülatör 15 dakikada açılmadı"; exit 1)
           xcrun simctl status_bar "$ID" override --time 9:41 || true
 
+      - name: Ayırma örneklerini indir
+        if: ${{ !inputs.only || startsWith(inputs.only, 'birim') }}
+        continue-on-error: true
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q musdb soundfile 2>&1 | tail -2
+          which ffmpeg || brew install -q ffmpeg
+          /tmp/venv/bin/python Tests/ornek_indir.py
+
       - name: Birim testleri
-        if: ${{ !inputs.only || inputs.only == 'birim' }}
+        if: ${{ !inputs.only || startsWith(inputs.only, 'birim') }}
         run: |
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
-            -destination "id=$SIM" -only-testing:MGTests -resultBundlePath unit.xcresult > unit.log 2>&1 || CODE=$?
+            -destination "id=$SIM" -only-testing:MGTests${{ inputs.only == 'birim-ayirma' && '/StemTests' || '' }} -resultBundlePath unit.xcresult > unit.log 2>&1 || CODE=$?
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" unit.log | head -150
           exit ${CODE:-0}
 
       - name: Ekran testleri
-        if: ${{ !cancelled() && inputs.only != 'birim' }}
+        if: ${{ !cancelled() && !startsWith(inputs.only, 'birim') }}
         run: |
           python3 Tests/make_songs.py songs
           xcrun simctl uninstall "$SIM" com.mgmuzik.app || true
           xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/MGMuzik.app
           DATA=$(xcrun simctl get_app_container "$SIM" com.mgmuzik.app data)
           mkdir -p "$DATA/Documents/Music/Yol Müzikleri"; mv songs/Uzun* "$DATA/Documents/Music/Yol Müzikleri/"; cp songs/* "$DATA/Documents/Music/"
+          printf '[00:01.00]Gece treni kalkıyor\n[00:06.00]Şehrin ışıkları geride\n[00:11.00]Camda ince bir yağmur\n[00:16.00]Yol uzun, düşler yakın\n[00:22.00]Sabaha az kaldı\n' > "$DATA/Documents/Music/Gece Treni.lrc"
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
             -destination "id=$SIM" -only-testing:MGUITests${{ inputs.only && format('/ScreenTests/{0}', inputs.only) }} -resultBundlePath ui.xcresult > ui.log 2>&1 || CODE=$?
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" ui.log | head -80
@@ -73,7 +82,7 @@ jobs:
           exit ${CODE:-0}
 
       - name: Ekran görüntülerini test-ekranlari dalına koy
-        if: ${{ !cancelled() && inputs.only != 'birim' }}
+        if: ${{ !cancelled() && !startsWith(inputs.only, 'birim') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

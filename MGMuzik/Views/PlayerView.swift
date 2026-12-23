@@ -71,7 +71,7 @@ struct PlayerView: View {
 
             titleRow(track)
 
-            ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : []) { value in
+            ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : [], loop: player.loop) { value in
                 player.seek(to: value)
             }
             .padding(.horizontal, 28)
@@ -101,7 +101,7 @@ struct PlayerView: View {
             VStack(spacing: 6) {
                 header(compact: true)
                 titleRow(track)
-                ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : []) { value in
+                ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : [], loop: player.loop) { value in
                     player.seek(to: value)
                 }
                 .padding(.horizontal, 28)
@@ -147,45 +147,49 @@ struct PlayerView: View {
 
     // MARK: Parçalar
 
-    private var vocalPicker: some View {
-        Picker(selection: $settings.vocalCut) {
-            Text("Kapalı").tag(0.0)
-            Text("Hafif").tag(0.5)
-            Text("Orta").tag(0.8)
-            Text("Güçlü").tag(1.0)
-        } label: {
-            Label("Vokal Kısma", systemImage: "music.mic")
-        }
-        .pickerStyle(.menu)
-    }
-
     /// Sık kullanılan ses araçları; menüye girmeden tek dokunuşla açılır.
     private var tools: some View {
-        HStack(spacing: 10) {
-            Button { sheet = .equalizer } label: { tool("Ekolayzer", "slider.vertical.3", on: false) }
-            Menu {
-                Picker("Vokal Kısma", selection: $settings.vocalCut) {
-                    Text("Kapalı").tag(0.0)
-                    Text("Hafif").tag(0.5)
-                    Text("Orta").tag(0.8)
-                    Text("Güçlü").tag(1.0)
-                }
-            } label: { tool("Vokal", "music.mic", on: settings.vocalCut > 0) }
-            .accessibilityLabel("Vokal kısma")
-            Button { immersive = true } label: { tool("Tam Ekran", "arrow.up.left.and.arrow.down.right", on: false) }
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Button { sheet = .equalizer } label: { tool("Ekolayzer", "slider.vertical.3", on: false) }
+                Menu { CutPicker(title: "Vokal Kısma", value: $settings.vocalCut) } label: { tool("Vokal", "music.mic", on: settings.vocalCut > 0) }
+                    .accessibilityLabel("Vokal kısma")
+                Menu { CutPicker(title: "Müzik Kısma", value: $settings.musicCut) } label: { tool("Müzik", "pianokeys", on: settings.musicCut > 0) }
+                    .accessibilityLabel("Müzik kısma")
+                Button(action: markLoop) { tool(loopTitle, "repeat", on: player.loop != nil) }
+                    .accessibilityLabel(loopLabel)
+                Button { immersive = true } label: { tool("Tam Ekran", "arrow.up.left.and.arrow.down.right", on: false) }
+            }
+            .buttonStyle(.plain)
+            SeparationNote(stems: player.stems)
         }
-        .buttonStyle(.plain)
+    }
+
+    private func markLoop() {
+        Haptics.tap()
+        player.markLoop()
+    }
+
+    private var loopTitle: String {
+        guard let loop = player.loop else { return "A–B" }
+        return loop.end == nil ? "B Seç" : "A–B"
+    }
+
+    private var loopLabel: String {
+        guard let loop = player.loop else { return "A–B tekrarı: başlangıcı işaretle" }
+        return loop.end == nil ? "A–B tekrarı: bitişi işaretle" : "A–B tekrarını kapat"
     }
 
     private func tool(_ title: String, _ icon: String, on: Bool) -> some View {
-        Label(title, systemImage: icon)
-            .font(.footnote.weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .foregroundStyle(on ? Theme.accent : Color.primary)
-            .frame(maxWidth: .infinity, minHeight: 40)
-            .contentShape(Capsule())
-            .glass(Capsule(), interactive: true)
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(height: 20)
+            Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(on ? Theme.accent : Color.primary)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true)
     }
 
     private func header(compact: Bool) -> some View {
@@ -231,7 +235,9 @@ struct PlayerView: View {
                 }
                 if compact {
                     Button { sheet = .equalizer } label: { Label("Ekolayzer", systemImage: "slider.vertical.3") }
-                    vocalPicker
+                    CutPicker(title: "Vokal Kısma", value: $settings.vocalCut).pickerStyle(.menu)
+                    CutPicker(title: "Müzik Kısma", value: $settings.musicCut).pickerStyle(.menu)
+                    Button(action: markLoop) { Label(loopLabel, systemImage: "repeat") }
                     Button { immersive = true } label: { Label("Tam Ekran", systemImage: "arrow.up.left.and.arrow.down.right") }
                 }
             } label: {
@@ -420,20 +426,25 @@ struct PlayerView: View {
         .accessibilityLabel("Oynatma hızı")
     }
 
+    private var sleeps: Bool { player.sleepTimerEnd != nil || player.stopsAfterTrack }
+
     private var sleepMenu: some View {
         Menu {
             Button("15 dakika") { player.setSleepTimer(minutes: 15) }
             Button("30 dakika") { player.setSleepTimer(minutes: 30) }
             Button("60 dakika") { player.setSleepTimer(minutes: 60) }
-            if player.sleepTimerEnd != nil {
+            Button { player.stopAfterTrack() } label: {
+                if player.stopsAfterTrack { Label("Şarkı Bitince Dur", systemImage: "checkmark") } else { Text("Şarkı Bitince Dur") }
+            }
+            if sleeps {
                 Button("Zamanlayıcıyı Kapat", role: .destructive) {
                     player.setSleepTimer(minutes: nil)
                 }
             }
         } label: {
-            Image(systemName: player.sleepTimerEnd == nil ? "moon.zzz" : "moon.zzz.fill")
+            Image(systemName: sleeps ? "moon.zzz.fill" : "moon.zzz")
                 .font(.title3)
-                .foregroundStyle(player.sleepTimerEnd == nil ? Color.primary : Theme.accent)
+                .foregroundStyle(sleeps ? Theme.accent : Color.primary)
                 .frame(width: 44, height: 44)
         }
         .accessibilityLabel("Uyku zamanlayıcısı")
@@ -466,5 +477,41 @@ struct PlayerView: View {
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: track?.id)
+    }
+}
+
+/// Kısma düzeyi seçici (vokal ve müzik için ortak).
+struct CutPicker: View {
+    let title: String
+    @Binding var value: Double
+
+    var body: some View {
+        Picker(title, selection: $value) {
+            Text("Kapalı").tag(0.0)
+            Text("Hafif").tag(0.5)
+            Text("Orta").tag(0.8)
+            Text("Tamamen").tag(1.0)
+        }
+    }
+}
+
+/// Şarkı ayrılırken ilerlemeyi, ayrılamıyorsa nedenini gösterir.
+struct SeparationNote: View {
+    @EnvironmentObject private var player: AudioPlayerManager
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject var stems: StemService
+
+    private var text: String? {
+        guard settings.vocalCut > 0 || settings.musicCut > 0, let id = player.currentTrack?.id else { return nil }
+        guard player.canSeparate else { return "Dolby ve çok kanallı dosyalarda vokal ayrılamaz." }
+        switch stems.states[id] {
+        case .working(let part): return "Vokal ve müzik ayrılıyor… %\(Int(part * 100))"
+        case .failed(let reason): return reason
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        if let text { Text(text).font(.caption).monospacedDigit().foregroundStyle(.secondary).accessibilityIdentifier("ayirma-durumu") }
     }
 }

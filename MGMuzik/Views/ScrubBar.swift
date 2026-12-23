@@ -10,6 +10,7 @@ struct ScrubBar: View {
     var showsTimes = true
     /// Boş değilse çizgi yerine dalga formu çizilir (0...1).
     var bars: [Float] = []
+    var loop: LoopRange?
     /// Sürüklerken geçerli süreyi bildirir (nil = sürükleme yok).
     var onScrub: (Double?) -> Void = { _ in }
     let onSeek: (Double) -> Void
@@ -32,6 +33,7 @@ struct ScrubBar: View {
                         WaveformShape(bars: bars).fill(tint)
                             .mask(alignment: .leading) { Rectangle().frame(width: max(0, geo.size.width * fraction)) }
                     }
+                    if let loop, duration > 0 { LoopMarks(loop: loop, duration: duration, width: geo.size.width) }
                 }
                 .frame(height: bars.isEmpty ? (origin == nil ? thickness : thickness * 2) : (origin == nil ? 32 : 40))
                 .frame(maxHeight: .infinity)
@@ -71,6 +73,34 @@ struct ScrubBar: View {
         .accessibilityAdjustableAction { direction in
             onSeek(progress.time + (direction == .increment ? 10 : -10))
         }
+    }
+}
+
+/// A–B tekrarının uçları ve arası
+private struct LoopMarks: View {
+    let loop: LoopRange
+    let duration: Double
+    let width: CGFloat
+
+    private func x(_ time: Double) -> CGFloat { width * CGFloat(min(1, max(0, time / duration))) }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if let end = loop.end {
+                RoundedRectangle(cornerRadius: 4).fill(Theme.accent.opacity(0.3)).frame(width: max(2, x(end) - x(loop.start)), height: 38).offset(x: x(loop.start))
+                mark("B").offset(x: x(end) - 9)
+            }
+            mark("A").offset(x: x(loop.start) - 9)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func mark(_ name: String) -> some View {
+        VStack(spacing: 1) {
+            Text(name).font(.system(size: 11, weight: .heavy)).foregroundStyle(.white).frame(width: 18, height: 16).background(Theme.accent, in: RoundedRectangle(cornerRadius: 5))
+            Rectangle().fill(Theme.accent).frame(width: 2, height: 32)
+        }
+        .offset(y: -9)
     }
 }
 

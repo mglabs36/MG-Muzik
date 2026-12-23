@@ -54,8 +54,11 @@ final class EngineVoice: PlaybackVoice {
     var isAudible: Bool { rolling && graph.engine.isRunning }
     private var stopped = false
     private var rate = 1.0
+    /// Doluysa ses dosyadan değil, vokali ayrılmış kayıttan okunur.
+    private var feed: StemFeed?
+    var stemSong: StemSong? { feed?.song }
 
-    init?(graph: AudioGraph, file: AVAudioFile, start: Double, end: Double?) {
+    init?(graph: AudioGraph, file: AVAudioFile, start: Double, end: Double?, stems: StemFeed? = nil) {
         guard let deck = graph.freeDeck() else { return nil }
         self.graph = graph
         self.deck = deck
@@ -65,6 +68,7 @@ final class EngineVoice: PlaybackVoice {
         endFrame = file.length
         if let end, end > 1 { endFrame = min(file.length, AVAudioFramePosition(end * sampleRate)) }
         deck.owner = self
+        feed = usable(stems)
         graph.connect(deck, format: file.processingFormat)
         deck.eq.globalGain = 0
         deck.eq.bands[0].gain = 0
@@ -92,10 +96,42 @@ final class EngineVoice: PlaybackVoice {
             DispatchQueue.main.async { [weak self] in self?.finished(mine) }
             return
         }
+        if let feed {
+            feed.start(deck.player, format: file.processingFormat, from: Int(startFrame), to: Int(endFrame)) { [weak self] in
+                DispatchQueue.main.async { self?.finished(mine) }
+            }
+            return
+        }
         deck.player.scheduleSegment(file, startingFrame: startFrame, frameCount: AVAudioFrameCount(count), at: nil,
                                     completionCallbackType: .dataPlayedBack) { [weak self] _ in
             DispatchQueue.main.async { self?.finished(mine) }
         }
+    }
+
+    private func usable(_ stems: StemFeed?) -> StemFeed? {
+        // Dosya bu arada değiştiyse (uzunluğu tutmuyorsa) özgün ses çalınır.
+        guard let stems, abs(stems.song.frames - Int(file.length)) < 16, stems.song.rate == sampleRate else { return nil }
+        return stems
+    }
+
+    /// Çalarken ayrılmış kayda geçer veya özgün dosyaya döner; konum korunur.
+    func setStems(_ stems: StemFeed?) {
+        let next = usable(stems)
+        guard !stopped, next != nil || feed != nil else { return }
+        let resume = rolling, at = currentTime
+        halt()
+        feed = next
+        endFrame = file.length
+        schedule(from: at)
+        if resume { play() }
+    }
+
+    /// Kuyruktaki sesi atar. Besleme önce durdurulur ki boşalan oynatıcıya yeniden ses koymasın.
+    private func halt() {
+        generation += 1
+        rolling = false
+        feed?.cancel()
+        deck.player.stop()
     }
 
     private func finished(_ id: Int) {
@@ -138,9 +174,7 @@ final class EngineVoice: PlaybackVoice {
     func seek(to seconds: Double) {
         guard !stopped else { return }
         let resume = rolling
-        generation += 1
-        rolling = false
-        deck.player.stop()
+        halt()
         endFrame = file.length
         schedule(from: seconds)
         if resume { play() }
@@ -163,10 +197,9 @@ final class EngineVoice: PlaybackVoice {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        generation += 1
-        rolling = false
         onEnd = nil
-        deck.player.stop()
+        halt()
+        feed = nil
         deck.owner = nil
     }
 
@@ -174,9 +207,7 @@ final class EngineVoice: PlaybackVoice {
     func recover(play resume: Bool) {
         guard !stopped else { return }
         let at = cached
-        generation += 1
-        rolling = false
-        deck.player.stop()
+        halt()
         schedule(from: at)
         if resume { play() }
     }

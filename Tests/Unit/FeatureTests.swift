@@ -34,59 +34,6 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(state.timeline(from: now.addingTimeInterval(30)).map(\.state.isAwake), [false])
     }
 
-    func testVocalCutRemovesCentreAndKeepsSides() {
-        let rate = 48000.0, count = 48000
-        func rms(_ x: ArraySlice<Float>) -> Float { sqrt(x.reduce(0) { $0 + $1 * $1 } / Float(x.count)) }
-        func run(left: Double, right: Double, hz: Double) -> (Float, Float, Float) {
-            let kernel = VocalCutKernel(rate: rate)
-            kernel.amount = 1
-            var l = (0..<count).map { Float(left * sin(2 * .pi * hz * Double($0) / rate)) }
-            var r = (0..<count).map { Float(right * sin(2 * .pi * hz * Double($0) / rate)) }
-            l.withUnsafeMutableBufferPointer { a in r.withUnsafeMutableBufferPointer { b in kernel.process(a.baseAddress!, b.baseAddress!, count) } }
-            let sum = zip(l, r).map { ($0 + $1) / 2 }
-            return (rms(l[24000...]), rms(r[24000...]), rms(sum[24000...]))
-        }
-        let centre = run(left: 0.5, right: 0.5, hz: 1000)
-        XCTAssertLessThan(centre.0, 0.35 * 0.35)
-        let bass = run(left: 0.5, right: 0.5, hz: 50)
-        XCTAssertGreaterThan(bass.0, 0.3)
-        // Yana yaslı çalgı duyulur kalır; iki kanal toplanınca da kaybolmaz.
-        let side = run(left: 0.5, right: 0, hz: 1000)
-        XCTAssertGreaterThan(side.2, 0.1)
-    }
-
-    /// Motor vokal birimiyle birlikte ses üretmeye devam eder.
-    func testVocalUnitIsInstalled() throws {
-        let node = VocalCutUnit.makeNode()
-        XCTAssertTrue(node.auAudioUnit is VocalCutUnit)
-        let engine = AVAudioEngine(), player = AVAudioPlayerNode()
-        let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
-        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 1024)
-        engine.attach(node); engine.attach(player)
-        engine.connect(player, to: node, format: format)
-        engine.connect(node, to: engine.mainMixerNode, format: format)
-        let input = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48000)!
-        input.frameLength = 48000
-        for c in 0..<2 { for i in 0..<48000 { input.floatChannelData![c][i] = 0.5 * sin(Float(i) * 2 * .pi * 1000 / 48000) } }
-        func level(bypass: Bool) throws -> Float {
-            node.bypass = bypass
-            (node.auAudioUnit as! VocalCutUnit).kernel.amount = 1
-            try engine.start()
-            player.scheduleBuffer(input, at: nil)
-            player.play()
-            let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!
-            var last: Float = 0
-            for _ in 0..<40 {
-                XCTAssertEqual(try engine.renderOffline(1024, to: out), .success)
-                last = (0..<Int(out.frameLength)).map { abs(out.floatChannelData![0][$0]) }.max() ?? 0
-            }
-            player.stop(); engine.stop()
-            return last
-        }
-        XCTAssertGreaterThan(try level(bypass: true), 0.45)
-        XCTAssertLessThan(try level(bypass: false), 0.2)
-    }
-
     func testDeletedSongComesBackWithEverything() async throws {
         Storage.prepare()
         let url = Storage.musicDirectory.appendingPathComponent("cop-deneme.mp3")

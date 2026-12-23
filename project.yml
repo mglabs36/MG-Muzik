@@ -9,7 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     # Yayın derlemesinde son basamak ve derleme numarası GitHub Actions tarafından her seferinde yükseltilir.
-    MARKETING_VERSION: "2.4.0"
+    MARKETING_VERSION: "2.5.0"
     CURRENT_PROJECT_VERSION: "1"
     # Siri yetkisi ve uygulama içi güncelleme yalnızca Ad Hoc derlemesinde (YES) açıktır.
     MG_ADHOC: "NO"
@@ -44,6 +44,7 @@ targets:
         INSupportedMediaCategories: [INMediaCategoryMusic]
         INAlternativeAppNames:
           - INAlternativeAppName: MG Muzik
+        NSPhotoLibraryAddUsageDescription: "Söz kartını Fotoğraflar'a kaydedebilmek için kullanılır."
         NSLocalNetworkUsageDescription: "Aynı Wi-Fi ağındaki bilgisayarından şarkı aktarabilmek için kullanılır."
         NSUserActivityTypes:
           - com.mgmuzik.app.listening

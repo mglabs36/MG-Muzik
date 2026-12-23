@@ -39,6 +39,8 @@ struct QueueView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                        .onDelete { player.removeFromUpcoming(at: $0) }
+                        .onMove { player.moveUpcoming(from: $0, to: $1) }
                     }
                 }
 

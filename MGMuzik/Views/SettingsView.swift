@@ -47,7 +47,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .appearance: return ["Tema", "Vurgu Rengi", "Dinamik Renk Teması", "Uygulama Simgesi", "Ana Sayfa Düzeni", "Oynatıcı Arka Planı",
                                   "Animasyonlu Kapak", "Kapak Geçiş Efekti", "Dalga Formlu İlerleme Çubuğu", "Ses Görselleştirme"]
-        case .sound: return ["Parça Geçişleri", "Dolby Atmos", "Ekolayzer", "Yankı", "Vokal Kısma", "Ses Seviyesi Dengeleme", "Mono Ses", "Sol / Sağ Denge"]
+        case .sound: return ["Parça Geçişleri", "Dolby Atmos", "Ekolayzer", "Yankı", "Vokal Kısma", "Müzik Kısma", "Ses Seviyesi Dengeleme", "Mono Ses", "Sol / Sağ Denge"]
         case .playback: return ["Sonsuz Otomatik Çalma", "Geçmişe Duyarlı Karıştırma", "Kulaklıkta Çift Dokunma", "Kulaklıkta Üç Dokunma"]
         case .lyrics: return ["Büyük Metin", "Telaffuz", "Sözleri Otomatik İndir", "Tüm Şarkıların Sözlerini İndir", "Sözleri Dosyaya Göm"]
         case .library: return ["Dinleme İstatistikleri", "Son Silinenler", "Çift Kopyaları Temizle", "Etiketleri Otomatik Düzelt", "Kullanılan Alan",
@@ -135,6 +135,7 @@ struct SettingsPageView: View {
     /// Ayarlar sayfasını tümüyle kapatır.
     let close: () -> Void
 
+    @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var analysis: AnalysisStore
     @EnvironmentObject private var bulkLyrics: BulkLyricsDownloader
@@ -230,10 +231,15 @@ struct SettingsPageView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                LabeledContent("Vokal Kısma", value: settings.vocalCut == 0 ? "Kapalı" : "%\(Int(settings.vocalCut * 100))")
+                LabeledContent("Vokal Kısma", value: settings.vocalCut == 0 ? "Kapalı" : "%\(Int((settings.vocalCut * 100).rounded()))")
                 Slider(value: $settings.vocalCut, in: 0...1, step: 0.1).accessibilityLabel("Vokal kısma")
-                Text("Stereo kayıtlarda ortadaki sesi kısar. Sonuç şarkıya göre değişir, vokal tamamen kaybolmayabilir.").font(.caption).foregroundStyle(.secondary)
             }
+            VStack(alignment: .leading, spacing: 2) {
+                LabeledContent("Müzik Kısma", value: settings.musicCut == 0 ? "Kapalı" : "%\(Int((settings.musicCut * 100).rounded()))")
+                Slider(value: $settings.musicCut, in: 0...1, step: 0.1).accessibilityLabel("Müzik kısma")
+                Text("Vokal ve müziği yapay zekâ telefonda ayırır, şarkı hiçbir yere gönderilmez. Biri kısılınca öteki kalır. Yeni şarkıda ayırma bitene kadar özgün ses duyulur. Model: Ultimate Vocal Remover (MDX-Net).").font(.caption).foregroundStyle(.secondary)
+            }
+            StemCacheRow(stems: player.stems)
             Picker("Ses Seviyesi Dengeleme", selection: $settings.normalization) { ForEach(NormalizationMode.allCases) { Text($0.title).tag($0) } }
             Toggle("Mono Ses", isOn: $settings.monoAudio)
             VStack(alignment: .leading, spacing: 2) {
@@ -551,5 +557,31 @@ struct AboutView: View {
         }
         .navigationTitle("Hakkında")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Ayrılmış şarkıların kapladığı yer (en çok yaklaşık 800 MB; eskiler kendiliğinden silinir).
+private struct StemCacheRow: View {
+    @ObservedObject var stems: StemService
+    @State private var size = 0
+
+    var body: some View {
+        Group {
+            if size > 1_000_000 {
+                HStack {
+                    LabeledContent("Ayrılmış Şarkılar", value: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                    Button("Temizle") {
+                        stems.clearCache()
+                        measure()
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+        }
+        .task { measure() }
+    }
+
+    private func measure() {
+        Task { size = await Task.detached { StemSong.cacheSize() }.value }
     }
 }
