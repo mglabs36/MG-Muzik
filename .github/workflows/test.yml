@@ -78,6 +78,7 @@ jobs:
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
             -destination "id=$SIM" -only-testing:MGUITests${{ inputs.only && format('/ScreenTests/{0}', inputs.only) }} -resultBundlePath ui.xcresult > ui.log 2>&1 || CODE=$?
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" ui.log | head -80
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/MGMuzik*.ips 2>/dev/null | head -2); do echo "MGLOG çökme $f"; python3 -c "import json,sys;t=open(sys.argv[1]).read().split(chr(10),1)[1];d=json.loads(t);print('MGLOG', d.get('exception'), d.get('asi'));[print('MGLOG', x.get('symbol'), x.get('sourceFile'), x.get('sourceLine')) for x in d['threads'][d['faultingThread']]['frames'][:14]]" "$f" || true; done
           mkdir -p shots; xcrun xcresulttool export attachments --path ui.xcresult --output-path shots || true
           exit ${CODE:-0}
 

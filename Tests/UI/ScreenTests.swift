@@ -280,7 +280,9 @@ final class ScreenTests: XCTestCase {
         sleep(3)
         shot("53-soz-karti-paylas")
         app.swipeDown(velocity: .fast)
-        sleep(1)
+        // Bu arada şarkı biter ve sözü olmayan şarkıya geçilir; kart açık kalmalı.
+        sleep(25)
+        XCTAssertEqual(app.state, .runningForeground, "şarkı değişince kapandı")
         if app.buttons["Paylaş"].firstMatch.exists { app.navigationBars["Söz Kartı"].buttons["Kapat"].tap() }
         sleep(1)
         app.buttons["Bitti"].firstMatch.tap()

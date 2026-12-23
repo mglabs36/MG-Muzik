@@ -9,7 +9,7 @@ struct LyricsView: View {
     @State private var lyrics = Lyrics.empty
     @State private var loaded = false
     @State private var showEditor = false
-    @State private var showCard = false
+    @State private var card: LyricCardContent?
     @Environment(\.colorScheme) private var scheme
     @State private var isFetching = false
     @State private var fetchMessage: String?
@@ -80,7 +80,7 @@ struct LyricsView: View {
                             Button { withAnimation { showOffset.toggle() } } label: { Label("Zamanlamayı Ayarla", systemImage: "timer") }
                         }
                         if !lyrics.lines.isEmpty {
-                            Button { showCard = true } label: { Label("Söz Kartı Oluştur", systemImage: "photo.on.rectangle.angled") }
+                            Button { card = LyricCardContent(track: track, lyrics: lyrics, time: player.progress.time) } label: { Label("Söz Kartı Oluştur", systemImage: "photo.on.rectangle.angled") }
                         }
                         Divider()
                         Button { showEditor = true } label: { Label("Sözleri Düzenle", systemImage: "pencil") }
@@ -114,7 +114,7 @@ struct LyricsView: View {
                     Dictionary(uniqueKeysWithValues: lines.compactMap { line in Romanizer.romanize(line.text).map { (line.id, $0) } })
                 }.value
             }
-            .sheet(isPresented: $showCard) { LyricCardView(track: track, lyrics: lyrics, time: player.progress.time).preferredColorScheme(scheme) }
+            .sheet(item: $card) { LyricCardView(content: $0).preferredColorScheme(scheme) }
             .sheet(isPresented: $showEditor) {
                 LyricsEditor(track: track) {
                     if settings.embedLyrics {

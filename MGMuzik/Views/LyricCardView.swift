@@ -35,6 +35,14 @@ struct LyricSelection: Equatable {
     }
 }
 
+/// Kart açıldığı andaki şarkı ve sözleri tutar; çalan şarkı değişse de kart değişmez.
+struct LyricCardContent: Identifiable {
+    let id = UUID()
+    let track: Track
+    let lyrics: Lyrics
+    let time: Double
+}
+
 /// Seçilen sözleri kapakla birlikte paylaşılabilir bir resme dönüştürür.
 struct LyricCardView: View {
     @Environment(\.dismiss) private var dismiss
@@ -44,15 +52,16 @@ struct LyricCardView: View {
     @State private var style = LyricCardStyle.color
     @State private var picture: Image?
 
-    init(track: Track, lyrics: Lyrics, time: Double) {
-        self.track = track
+    init(content: LyricCardContent) {
+        let lyrics = content.lyrics, time = content.time
+        track = content.track
         let lines = lyrics.lines.filter { !$0.text.isBlank }
         self.lines = lines
         let now = lyrics.isSynced ? lines.lastIndex { ($0.time ?? 0) <= time + 0.25 } : nil
         _selection = State(initialValue: LyricSelection(lines.isEmpty ? nil : now ?? 0))
     }
 
-    private var text: [String] { selection.range.map { lines[$0].map(\.text) } ?? [] }
+    private var text: [String] { lines.indices.filter(selection.contains).map { lines[$0].text } }
 
     var body: some View {
         NavigationStack {
