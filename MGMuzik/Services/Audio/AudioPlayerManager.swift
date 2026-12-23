@@ -268,7 +268,7 @@ final class AudioPlayerManager: ObservableObject {
 
     /// Düzenlenen bilgileri sıradaki ve çalan şarkıya yansıtır.
     func refresh(_ track: Track) {
-        opened.removeAll()
+        opened[track.fileName] = nil
         func update(_ list: inout [Track]) {
             for i in list.indices where list[i].id == track.id && list[i] != track { list[i] = track }
         }
