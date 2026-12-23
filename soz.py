@@ -6,7 +6,7 @@ def get(u,q=None):
         r=urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=20);return r.status,json.loads(r.read())
     except urllib.error.HTTPError as e:return e.code,None
     except Exception as e:return str(e)[:60],None
-S=[("Yiğit Tekin","Karabasan Geceler",0),("Yigit Tekin","Karabasan Geceler",0),("Yiğit Tekin","Koftiden",0),("Yiğit Tekin","Karabasan",0)]
+S=[("Yiğit Tekin","Karabasan Geceler",0),("Yigit Tekin","Karabasan Geceler",0),("Yiğit Tekin","Koftiden",0)]
 def show(tag,st,items):
     if isinstance(items,dict):items=items.get("results") or items.get("data") or [items]
     items=items or []
