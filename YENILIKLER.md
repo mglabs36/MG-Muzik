@@ -1,5 +1,9 @@
 # Yenilikler
 
+## 2.6 söz araması
+- Şarkı sözü araması genişledi: yanlış yazılmış adlar, eksik etiketler ve dosya adları da denenir
+- Daha önce sözü bulunamayan şarkılar yeniden aranır
+
 ## 2.6
 - AutoMix daha akıllı: iki şarkının sözleri üst üste binmez, tempo uyuyorsa ölçü başları eşlenir, uymuyorsa kısa ve temiz bir devir yapılır
 - Uzun sönen bitişler ve sessiz girişler geçişte bekletmez

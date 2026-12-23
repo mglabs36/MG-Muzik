@@ -201,4 +201,13 @@ final class FeatureTests: XCTestCase {
         app.library.delete(song)
         app.library.trash.erase(app.library.trash.items.filter { $0.track.fileName == "uyan.mp3" })
     }
+
+    func testLyricsLikenessForgivesTypos() {
+        XCTAssertGreaterThan(LyricsService.likeness("Başkaldırıyorm", "Başkaldırıyorum"), 0.9)
+        XCTAssertGreaterThan(LyricsService.likeness("Delizaman", "Deli Zaman"), 0.9)
+        XCTAssertGreaterThanOrEqual(LyricsService.likeness("Adamlar & Emre Malikler", "Adamlar"), 0.5)
+        XCTAssertGreaterThan(LyricsService.likeness("Xêro Abbas", "Xero Abbas"), 0.95)
+        XCTAssertLessThan(LyricsService.likeness("Mustafa Ceceli", "Adamlar"), 0.1)
+        XCTAssertLessThan(LyricsService.likeness("Hikaye", "Hayal"), 0.5)
+    }
 }
