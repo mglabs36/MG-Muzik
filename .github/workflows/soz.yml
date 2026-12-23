@@ -1,0 +1,8 @@
+name: Söz
+on: { push: { branches: [soz-deneme] } }
+jobs:
+  soz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u soz.py
