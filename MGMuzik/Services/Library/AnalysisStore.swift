@@ -15,7 +15,8 @@ final class AnalysisStore: ObservableObject {
     init() {
         guard let data = try? Data(contentsOf: Self.file),
               let saved = try? JSONDecoder().decode([String: TrackAnalysis].self, from: data) else { return }
-        for (key, value) in saved where value.version == TrackAnalysis.currentVersion {
+        // Eski analizler yenisi çıkana kadar kullanılır; ses dengeleme bu arada bozulmaz.
+        for (key, value) in saved {
             if let id = UUID(uuidString: key) { results[id] = value }
         }
     }
@@ -25,12 +26,14 @@ final class AnalysisStore: ObservableObject {
     }
 
     private func needs(_ track: Track) -> Bool {
-        results[track.id] == nil && !track.isLongForm && !failed.contains(track.id)
+        isStale(track.id) && !track.isLongForm && !failed.contains(track.id)
     }
+
+    private func isStale(_ id: UUID) -> Bool { results[id]?.version != TrackAnalysis.currentVersion }
 
     /// Çalan ve sıradaki şarkı öne alınır ki geçişe hazır olsun.
     func prioritize(_ ids: [UUID]) {
-        priority = ids.first { results[$0] == nil && !failed.contains($0) }
+        priority = ids.first { isStale($0) && !failed.contains($0) }
     }
 
     func run(_ source: @escaping () -> [Track]) async {

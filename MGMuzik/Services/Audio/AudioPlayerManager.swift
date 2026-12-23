@@ -103,6 +103,8 @@ final class AudioPlayerManager: ObservableObject {
         var startHost: UInt64?
     }
     private var upcomingItem: Upcoming?
+    /// Söz ölçümü beklenen sıradaki şarkı
+    private var awaited: Next?
     private var prepareToken = 0
     private var commitTimer: DispatchSourceTimer?
 
@@ -752,6 +754,7 @@ final class AudioPlayerManager: ObservableObject {
     // MARK: - Geçiş hazırlığı
 
     private func cancelUpcoming() {
+        awaited = nil
         prepareToken += 1
         commitTimer?.cancel()
         commitTimer = nil
@@ -768,13 +771,24 @@ final class AudioPlayerManager: ObservableObject {
 
     private func prepareUpcoming(at time: Double) {
         guard upcomingItem == nil, !stopsAfterTrack, loop?.end == nil, isPlaying, fadeTimer == nil, let current = currentTrack, duration > 5,
-              (analysis(current.id)?.audibleEnd ?? duration) - time < 40, let next = peekNext(auto: true) else { return }
+              (analysis(current.id)?.audibleEnd ?? duration) - time < 100, let next = awaited ?? peekNext(auto: true) else { return }
+        let left = (analysis(current.id)?.audibleEnd ?? duration) - time
+        // Sözlerin yeri geçişten önce ölçülür; yetişmezse onsuz karar verilir.
+        var ending: [Float]?, opening: [Float]?
+        if settings.transitionsEnabled, settings.transitionStyle == .autoMix, repeatMode != .one, !inAlbumOrder(current, next.track) {
+            let a = stems.vocals(current, tail: true), b = stems.vocals(next.track, tail: false)
+            // Beklerken karışık sıra yeniden dağıtılıp sıradaki şarkı değişmesin.
+            if !(a.known && b.known), left > 45 { awaited = next; return }
+            (ending, opening) = (a.values, b.values)
+        } else if left > 40 { return }
+        awaited = nil
         let plan = TransitionPlanner.plan(
             from: current, to: next.track, duration: duration,
             analysisA: analysis(current.id), analysisB: analysis(next.track.id),
             enabled: settings.transitionsEnabled && repeatMode != .one,
             style: settings.transitionStyle, seconds: settings.crossfadeSeconds,
-            inAlbumOrder: inAlbumOrder(current, next.track)
+            inAlbumOrder: inAlbumOrder(current, next.track),
+            vocalsA: ending, vocalsB: opening, now: time
         )
         prepareToken += 1
         let token = prepareToken
@@ -859,7 +873,7 @@ final class AudioPlayerManager: ObservableObject {
         let origin = HostClock.seconds(start)
         let rate = Double(playbackRate)
         let length = max(0.3, plan.overlap / rate)
-        let settle = plan.inRate == 1 ? 0 : 6.0
+        let settle = plan.inRate == 1 ? 0 : 10.0
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now(), repeating: .milliseconds(15), leeway: .milliseconds(2))
         timer.setEventHandler { [weak self] in

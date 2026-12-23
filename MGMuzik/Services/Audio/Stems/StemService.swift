@@ -24,6 +24,51 @@ final class StemService: ObservableObject {
     private var separator: VocalSeparator?
     private var busy = false
 
+    // Geçiş için şarkıların baş ve sonundaki sözler
+    private struct Edge: Hashable { let id: UUID; let tail: Bool }
+    private var edges: [Edge: [Float]] = [:]
+    private var edgeJobs: [(edge: Edge, url: URL)] = []
+    private var edgeFailed = Set<Edge>()
+
+    /// Sözlerin yerini döndürür; henüz ölçülmediyse sıraya alır. Ölçülemiyorsa `known` yine doğru döner.
+    func vocals(_ track: Track, tail: Bool) -> (known: Bool, values: [Float]?) {
+        let edge = Edge(id: track.id, tail: tail)
+        if let found = edges[edge] { return (true, found) }
+        let info = ProcessInfo.processInfo
+        // Pil tasarrufunda ve telefon ısındığında ek iş yapılmaz.
+        guard !edgeFailed.contains(edge), !info.isLowPowerModeEnabled, info.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return (true, nil) }
+        if !edgeJobs.contains(where: { $0.edge == edge }) {
+            edgeJobs.append((edge, track.fileURL))
+            pump()
+        }
+        return (false, nil)
+    }
+
+    private func measureEdge() {
+        busy = true
+        let job = edgeJobs[0], engine = separator
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<([Float], VocalSeparator), Error> in
+                Result {
+                    let engine = try engine ?? VocalSeparator()
+                    return (try EdgeVocals.measure(AudioAlias.url(for: job.url), tail: job.edge.tail, with: engine), engine)
+                }
+            }.value
+            guard let self else { return }
+            self.busy = false
+            self.edgeJobs.removeAll { $0.edge == job.edge }
+            switch result {
+            case .success(let (values, engine)):
+                if self.edges.count > 400 { self.edges.removeAll() }
+                self.edges[job.edge] = values
+                self.separator = engine
+            case .failure: self.edgeFailed.insert(job.edge)
+            }
+            if self.edgeJobs.isEmpty, self.wanted.isEmpty { self.separator = nil }
+            self.pump()
+        }
+    }
+
     func song(_ id: UUID) -> StemSong? { songs[id] }
 
     /// İlk sıradaki şarkı çalan, sonrakiler hazırlanacak olanlardır.
@@ -38,7 +83,7 @@ final class StemService: ObservableObject {
                 states[track.id] = .ready
             }
         }
-        if tracks.isEmpty { separator = nil }
+        if tracks.isEmpty, edgeJobs.isEmpty { separator = nil }
         pump()
     }
 
@@ -55,7 +100,9 @@ final class StemService: ObservableObject {
     }
 
     private func pump() {
-        guard !busy, let track = wanted.first(where: isPending) else { return }
+        guard !busy else { return }
+        if !edgeJobs.isEmpty { return measureEdge() }
+        guard let track = wanted.first(where: isPending) else { return }
         guard track.duration <= Self.longest else {
             states[track.id] = .failed("15 dakikadan uzun kayıtlar ayrılamıyor.")
             return pump()

@@ -332,10 +332,10 @@ final class ScreenTests: XCTestCase {
 
         // Yavaş test makinesinde şarkı ayırma bitmeden sona ermesin.
         app.buttons["Duraklat"].firstMatch.tap()
-        app.buttons["Müzik kısma"].firstMatch.tap()
+        app.buttons["Vokal ve müzik kısma"].firstMatch.tap()
         sleep(1)
-        shot("58-muzik-kisma")
-        app.buttons["Tamamen"].firstMatch.tap()
+        shot("58-vokal")
+        app.buttons["Müziği Kıs: tamamen kıs"].firstMatch.tap()
         let note = app.staticTexts["ayirma-durumu"].firstMatch
         let shown = note.waitForExistence(timeout: 15)
         shot("59-ayriliyor")
@@ -343,8 +343,7 @@ final class ScreenTests: XCTestCase {
         for _ in 0..<120 where note.exists { sleep(2) }
         shot("59-ayrildi")
         XCTAssertFalse(note.exists, "ayırma bitmedi: \(note.exists ? note.label : "")")
-        app.buttons["Müzik kısma"].firstMatch.tap()
-        app.buttons["Kapalı"].firstMatch.tap()
+        app.buttons["Sıfırla"].firstMatch.tap()
     }
 
     /// Widget'ı ana ekrana ekler, düğmelere basar ve ekrana yansıma süresini ölçer.

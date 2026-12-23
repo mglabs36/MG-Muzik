@@ -62,7 +62,7 @@ jobs:
         if: ${{ !inputs.only || startsWith(inputs.only, 'birim') }}
         run: |
           xcodebuild test-without-building -project MGMuzik.xcodeproj -scheme MGMuzik -derivedDataPath build \
-            -destination "id=$SIM" -only-testing:MGTests${{ inputs.only == 'birim-ayirma' && '/StemTests' || '' }} -resultBundlePath unit.xcresult > unit.log 2>&1 || CODE=$?
+            -destination "id=$SIM" -only-testing:MGTests${{ inputs.only == 'birim-ayirma' && '/StemTests' || inputs.only == 'birim-gecis' && '/TransitionTests' || '' }} -resultBundlePath unit.xcresult > unit.log 2>&1 || CODE=$?
           grep -E "error:|MGLOG|Test Case.*(failed|passed)|Fatal|crash" unit.log | head -150
           exit ${CODE:-0}
 

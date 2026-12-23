@@ -2,7 +2,7 @@ import Foundation
 
 /// Şarkının ses analizi: ses seviyesi, sessizlikler, tempo, ton ve ruh hali tahmini.
 struct TrackAnalysis: Codable, Sendable, Equatable {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version = TrackAnalysis.currentVersion
     /// Bütünleşik ses yüksekliği (LUFS).
@@ -28,6 +28,29 @@ struct TrackAnalysis: Codable, Sendable, Equatable {
     var energy = 0.5
     var positivity = 0.5
     var mood = Mood.relaxed
+    /// Geçiş için ayrıntılar; eski sürümde yapılmış analizlerde yoktur.
+    var mix: MixInfo?
+}
+
+/// Şarkının başının ve sonunun geçişte kullanılan ölçümleri.
+struct MixInfo: Codable, Sendable, Equatable {
+    /// Ölçülen baş ve son bölümün uzunluğu ve adımı (sn).
+    static let span = 32.0
+    static let step = 0.5
+    /// Ritim ancak bu belirginliğin üstündeyse eşitlenir.
+    static let clear = 1.9
+
+    /// Baştaki ve sondaki yerel tempo; çalarak kaydedilen şarkılarda ikisi farklı olabilir.
+    var headBPM = 0.0
+    var tailBPM = 0.0
+    var headClarity = 0.0
+    var tailClarity = 0.0
+    /// Baş ve son bölümde bir ölçü başının anı (sn).
+    var firstBar = 0.0
+    var lastBar = 0.0
+    /// Şarkının ortalamasına göre ses gücü (1 = ortalama).
+    var head: [Float] = []
+    var tail: [Float] = []
 }
 
 enum Mood: String, Codable, CaseIterable, Identifiable, Sendable {

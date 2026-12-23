@@ -57,7 +57,7 @@ enum TrackAnalyzer {
         vDSP_maxmgv(x, 1, &peak, vDSP_Length(x.count))
         out.peak = peak > 0 ? 20 * log10(Double(peak)) : -90
 
-        measureLoudness(x, &out)
+        let powers = measureLoudness(x, &out)
 
         let spectral = spectrum(x)
         let tempo = estimateTempo(spectral.onsets, frameRate: spectral.frameRate)
@@ -70,6 +70,7 @@ enum TrackAnalyzer {
             out.firstBeat = beatPhase(spectral.onsets, from: startFrame, count: window, bpm: tempo, frameRate: spectral.frameRate)
             out.lastBeat = beatPhase(spectral.onsets, from: endFrame, count: window, bpm: tempo, frameRate: spectral.frameRate)
         }
+        out.mix = mixInfo(out, powers: powers, onsets: spectral.onsets, bass: spectral.bass, frameRate: spectral.frameRate)
         let key = estimateKey(x)
         out.key = key.key
         out.isMinor = key.minor
@@ -82,8 +83,64 @@ enum TrackAnalyzer {
         return out
     }
 
+    // MARK: Geçiş ölçümleri
+
+    private static func mixInfo(_ info: TrackAnalysis, powers: [Double], onsets: [Float], bass: [Float], frameRate: Double) -> MixInfo {
+        var out = MixInfo()
+        let average = max(1e-9, powers.reduce(0, +) / Double(max(1, powers.count)))
+        let group = Int(MixInfo.step * 10), slots = Int(MixInfo.span / MixInfo.step)
+        func level(_ from: Int) -> Float {
+            let part = powers[max(0, from)..<min(powers.count, max(0, from) + group)]
+            guard !part.isEmpty else { return 0 }
+            return Float(((part.reduce(0, +) / Double(part.count) / average).squareRoot() * 100).rounded() / 100)
+        }
+        out.head = stride(from: 0, to: min(powers.count, slots * group), by: group).map(level)
+        // Son bölüm tam şarkının bitişinde biter.
+        out.tail = stride(from: max(0, powers.count - slots * group), to: powers.count, by: group).map(level)
+        guard info.bpm > 0 else { return out }
+        let count = Int(24 * frameRate)
+        guard onsets.count > count else { return out }
+        let head = localBeat(onsets, bass, from: min(onsets.count - count, Int(info.audibleStart * frameRate)), count: count, bpm: info.bpm, frameRate: frameRate)
+        let tail = localBeat(onsets, bass, from: max(0, min(onsets.count, Int(info.audibleEnd * frameRate)) - count), count: count, bpm: info.bpm, frameRate: frameRate)
+        (out.headBPM, out.headClarity, out.firstBar) = head
+        (out.tailBPM, out.tailClarity, out.lastBar) = tail
+        return out
+    }
+
+    /// Bölümün kendi temposunu, ritmin belirginliğini ve ölçü başını bulur.
+    private static func localBeat(_ onsets: [Float], _ bass: [Float], from: Int, count: Int, bpm: Double, frameRate: Double) -> (bpm: Double, clarity: Double, bar: Double) {
+        // Vuruş yarım kare kayabilir; komşu karenin büyüğü alınır.
+        func at(_ list: [Float], _ t: Double) -> Float {
+            let i = from + Int(t)
+            return i + 1 < min(list.count, from + count) ? max(list[i], list[i + 1]) : 0
+        }
+        var total: Float = 0
+        for i in 0..<count { total += at(onsets, Double(i)) }
+        let mean = max(1e-6, total / Float(count))
+        var best = (score: Float(-1), bpm: bpm, phase: 0.0)
+        for change in stride(from: -0.015, through: 0.015, by: 0.001) {
+            let period = 60 * frameRate / (bpm * (1 + change))
+            var phase = 0.0
+            while phase < period {
+                var score: Float = 0, n: Float = 0, t = phase
+                while t < Double(count) - 1 { score += at(onsets, t); n += 1; t += period }
+                if score / n > best.score { best = (score / n, bpm * (1 + change), phase) }
+                phase += 1
+            }
+        }
+        // Dört vuruştan basın en güçlü olduğu, ölçü başı sayılır.
+        let period = 60 * frameRate / best.bpm
+        let sums = (0..<4).map { shift -> Float in
+            var sum: Float = 0, t = best.phase + Double(shift) * period
+            while t < Double(count) - 1 { sum += at(bass, t); t += period * 4 }
+            return sum
+        }
+        let shift = sums.indices.max { sums[$0] < sums[$1] } ?? 0
+        return (best.bpm, Double(best.score / mean), (Double(from) + best.phase + Double(shift) * period + 0.5) / frameRate + 512 / rate)
+    }
+
     /// ITU-R BS.1770 yöntemi: K ağırlığı, 400 ms bloklar, mutlak ve göreli eşik.
-    private static func measureLoudness(_ x: [Float], _ out: inout TrackAnalysis) {
+    private static func measureLoudness(_ x: [Float], _ out: inout TrackAnalysis) -> [Double] {
         let shelf = kShelf(), high = kHighPass()
         var s = [Double](repeating: 0, count: 4)
         let hop = Int(rate / 10)
@@ -140,6 +197,7 @@ enum TrackAnalyzer {
         let limit = average * 0.16
         out.introEnd = Double((first...max(first, last)).first { smooth($0) > limit } ?? first) * step
         out.outroStart = min(out.audibleEnd, Double(((first...max(first, last)).last { smooth($0) > limit } ?? last) + 1) * step)
+        return plain
     }
 
     /// Duyulabilir sınırı 100 ms'lik blok içinde ~3 ms hassasiyetle bulur.
@@ -173,19 +231,20 @@ enum TrackAnalyzer {
 
     // MARK: Spektrum, tempo, ton
 
-    private static func spectrum(_ x: [Float]) -> (onsets: [Float], frameRate: Double, centroid: Double) {
+    private static func spectrum(_ x: [Float]) -> (onsets: [Float], bass: [Float], frameRate: Double, centroid: Double) {
         let size = 1024, hop = 256
-        guard let fft = PowerFFT(size: size), x.count > size else { return ([], rate / Double(hop), 1000) }
+        guard let fft = PowerFFT(size: size), x.count > size else { return ([], [], rate / Double(hop), 1000) }
         var previous = [Float](repeating: 0, count: size / 2)
         var current = previous
-        var onsets: [Float] = []
+        var onsets: [Float] = [], bass: [Float] = []
         onsets.reserveCapacity(x.count / hop)
+        bass.reserveCapacity(x.count / hop)
         var weighted = 0.0, total = 0.0
         x.withUnsafeBufferPointer { p in
             var i = 0
             while i + size <= p.count {
                 fft.magnitudes(p.baseAddress! + i, &current)
-                var flux: Float = 0
+                var flux: Float = 0, low: Float = 0
                 var top: Float = 0, sum: Float = 0
                 for k in 1..<(size / 2) {
                     let m = current[k]
@@ -193,10 +252,11 @@ enum TrackAnalyzer {
                     sum += m
                     let l = log1p(m * 100)
                     let d = l - previous[k]
-                    if d > 0 { flux += d }
+                    if d > 0 { flux += d; if k < 8 { low += d } }
                     previous[k] = l
                 }
                 onsets.append(flux)
+                bass.append(low)
                 weighted += Double(top)
                 total += Double(sum)
                 i += hop
@@ -212,7 +272,7 @@ enum TrackAnalyzer {
             flat[i] = max(0, onsets[i] - running / Float(min(i + 1, window)))
         }
         let centroid = total > 0 ? weighted / total * rate / Double(size) : 1000
-        return (flat, rate / Double(hop), centroid)
+        return (flat, bass, rate / Double(hop), centroid)
     }
 
     private static func estimateTempo(_ onsets: [Float], frameRate: Double) -> Double {

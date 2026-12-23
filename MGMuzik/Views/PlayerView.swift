@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum PlayerSheet: String, Identifiable {
-    case queue, lyrics, edit, fixTags, playlist, equalizer, chapters
+    case queue, lyrics, edit, fixTags, playlist, equalizer, vocal, chapters
 
     var id: String { rawValue }
 }
@@ -75,6 +75,7 @@ struct PlayerView: View {
             ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : [], loop: player.loop) { value in
                 player.seek(to: value)
             }
+            .overlay(alignment: .bottom) { loopButton }
             .padding(.horizontal, 28)
 
             controls
@@ -105,6 +106,7 @@ struct PlayerView: View {
                 ScrubBar(progress: player.progress, duration: player.duration, bars: settings.waveformBar ? bars : [], loop: player.loop) { value in
                     player.seek(to: value)
                 }
+                .overlay(alignment: .bottom) { loopButton }
                 .padding(.horizontal, 28)
                 controls
                     .padding(.horizontal, 12)
@@ -141,6 +143,8 @@ struct PlayerView: View {
             }
         case .equalizer:
             EqualizerSheet()
+        case .vocal:
+            VocalSheet(stems: player.stems)
         case .chapters:
             ChaptersView()
         }
@@ -152,12 +156,8 @@ struct PlayerView: View {
     private var tools: some View {
         HStack(spacing: 8) {
             Button { sheet = .equalizer } label: { tool("Ekolayzer", "slider.vertical.3", on: false) }
-            Menu { CutPicker(title: "Vokal Kısma", value: $settings.vocalCut) } label: { tool("Vokal", "music.mic", on: settings.vocalCut > 0) }
-                .accessibilityLabel("Vokal kısma")
-            Menu { CutPicker(title: "Müzik Kısma", value: $settings.musicCut) } label: { tool("Müzik", "pianokeys", on: settings.musicCut > 0) }
-                .accessibilityLabel("Müzik kısma")
-            Button(action: markLoop) { tool(loopTitle, "repeat", on: player.loop != nil) }
-                .accessibilityLabel(loopLabel)
+            Button { sheet = .vocal } label: { tool("Vokal", "music.mic", on: player.separates) }
+                .accessibilityLabel("Vokal ve müzik kısma")
             Button { immersive = true } label: { tool("Tam Ekran", "arrow.up.left.and.arrow.down.right", on: false) }
         }
         .buttonStyle(.plain)
@@ -165,14 +165,30 @@ struct PlayerView: View {
         .overlay(alignment: .bottom) { SeparationNote(stems: player.stems).fixedSize().offset(y: 22) }
     }
 
-    private func markLoop() {
-        Haptics.tap()
-        player.markLoop()
+    /// A–B tekrarı: ilerleme çubuğunun altında, iki sürenin arasında durur.
+    private var loopButton: some View {
+        Button {
+            Haptics.tap()
+            player.markLoop()
+        } label: {
+            Label(loopTitle, systemImage: "repeat")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(player.loop == nil ? Color.secondary : Theme.accent)
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(Color.white.opacity(player.loop == nil ? 0.08 : 0.16), in: Capsule())
+                .padding(.vertical, 6)
+                .padding(.horizontal, 10)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(loopLabel)
+        .offset(y: 11)
     }
 
     private var loopTitle: String {
         guard let loop = player.loop else { return "A–B" }
-        return loop.end == nil ? "B Seç" : "A–B"
+        return loop.end == nil ? "Bitişi Seç" : "A–B Kapat"
     }
 
     private var loopLabel: String {
@@ -235,9 +251,7 @@ struct PlayerView: View {
                 }
                 if compact {
                     Button { sheet = .equalizer } label: { Label("Ekolayzer", systemImage: "slider.vertical.3") }
-                    CutPicker(title: "Vokal Kısma", value: $settings.vocalCut).pickerStyle(.menu)
-                    CutPicker(title: "Müzik Kısma", value: $settings.musicCut).pickerStyle(.menu)
-                    Button(action: markLoop) { Label(loopLabel, systemImage: "repeat") }
+                    Button { sheet = .vocal } label: { Label("Vokal", systemImage: "music.mic") }
                     Button { immersive = true } label: { Label("Tam Ekran", systemImage: "arrow.up.left.and.arrow.down.right") }
                 }
             } label: {
@@ -480,18 +494,70 @@ struct PlayerView: View {
     }
 }
 
-/// Kısma düzeyi seçici (vokal ve müzik için ortak).
-struct CutPicker: View {
-    let title: String
-    @Binding var value: Double
+/// Vokal düğmesiyle açılan sayfa: müziği veya vokali yüzde yüzde kısar.
+struct VocalSheet: View {
+    @EnvironmentObject private var settings: AppSettings
+    @Environment(\.dismiss) private var dismiss
+    let stems: StemService
 
     var body: some View {
-        Picker(title, selection: $value) {
-            Text("Kapalı").tag(0.0)
-            Text("Hafif").tag(0.5)
-            Text("Orta").tag(0.8)
-            Text("Tamamen").tag(1.0)
+        NavigationStack {
+            VStack(spacing: 14) {
+                CutSlider(title: "Müziği Kıs", icon: "pianokeys", rest: "Yalnızca vokal duyulur", value: $settings.musicCut)
+                CutSlider(title: "Vokali Kıs", icon: "music.mic", rest: "Yalnızca müzik duyulur", value: $settings.vocalCut)
+                SeparationNote(stems: stems)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .navigationTitle("Vokal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Sıfırla") {
+                        settings.musicCut = 0
+                        settings.vocalCut = 0
+                    }
+                    .disabled(settings.musicCut == 0 && settings.vocalCut == 0)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) { Button("Bitti") { dismiss() } }
+            }
         }
+        .presentationDetents([.height(360)])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct CutSlider: View {
+    let title: String
+    let icon: String
+    /// Tamamen kısılınca görünen açıklama
+    let rest: String
+    @Binding var value: Double
+
+    private var percent: Int { Int((value * 100).rounded()) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(title, systemImage: icon).font(.headline)
+                Spacer()
+                Text(percent == 0 ? "Kapalı" : "%\(percent)").font(.headline).monospacedDigit().foregroundStyle(percent == 0 ? Color.secondary : Theme.accent)
+            }
+            HStack(spacing: 12) {
+                Button { value = 0 } label: { Image(systemName: "speaker.wave.3.fill").frame(width: 34, height: 34) }
+                    .accessibilityLabel(title + ": kapat")
+                Slider(value: $value, in: 0...1, step: 0.05).accessibilityLabel(title).accessibilityValue("yüzde \(percent)")
+                Button { value = 1 } label: { Image(systemName: "speaker.slash.fill").frame(width: 34, height: 34) }
+                    .accessibilityLabel(title + ": tamamen kıs")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .tint(Theme.accent)
+            Text(percent == 100 ? rest : " ").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

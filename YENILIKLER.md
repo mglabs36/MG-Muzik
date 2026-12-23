@@ -1,5 +1,11 @@
 # Yenilikler
 
+## 2.6
+- AutoMix daha akıllı: iki şarkının sözleri üst üste binmez, tempo uyuyorsa ölçü başları eşlenir, uymuyorsa kısa ve temiz bir devir yapılır
+- Uzun sönen bitişler ve sessiz girişler geçişte bekletmez
+- Vokal düğmesi: Müziği Kıs ve Vokali Kıs, yüzdeli sürgüyle
+- A–B tekrarı ilerleme çubuğunun altına taşındı
+
 ## 2.5
 - Vokal kısma baştan yapıldı: yapay zekâ vokali telefonda gerçekten ayırır
 - Yeni müzik kısma: müzik kaybolur, yalnızca vokal kalır

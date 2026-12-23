@@ -430,7 +430,7 @@ struct TransitionsView: View {
             Section {
                 Toggle("Parça Geçişleri", isOn: $settings.transitionsEnabled)
             } footer: {
-                Text("Parçaların başlangıcı ve bitişi kusursuz bir şekilde birbirine karışır. Albümler ve bazı müzik türleri geçiş olmadan, boşluksuz çalmaya devam eder.")
+                Text("Parçaların başlangıcı ve bitişi birbirine karışır. Albümler ve bazı müzik türleri geçiş olmadan, boşluksuz çalmaya devam eder.")
             }
             if settings.transitionsEnabled {
                 Section("Geçiş Stili") {

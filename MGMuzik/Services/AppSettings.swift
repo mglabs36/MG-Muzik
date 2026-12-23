@@ -86,7 +86,7 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
 
     var detail: String {
         self == .autoMix
-            ? "Parçalar, müziğin ton ve tempo analizine göre en uygun anda geçiş yapar."
+            ? "Sözler çakışmadan, tempo ve ölçü başlarını eşleyerek en uygun anda geçiş yapar."
             : "Belli bir sürede bir parçadan diğerine basit parça geçişleri."
     }
 }
