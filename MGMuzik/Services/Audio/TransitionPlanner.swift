@@ -61,11 +61,11 @@ enum TransitionPlanner {
         private func levelB(_ t: Double) -> Double { value(inn.head, t, 0, 1) }
         // Söz bilgisi yoksa enerjiden kaba bir tahmin yapılır: yüksek bölümde söz olması daha olasıdır.
         private func voiceA(_ t: Double) -> Double {
-            guard let v = vocalsA else { return levelA(t) > 0.7 ? 0.5 : 0 }
+            guard let v = vocalsA else { return levelA(t) > 0.7 ? 0.2 : 0 }
             return value(v, t - (duration - Double(v.count) * step), 1, 0)
         }
         private func voiceB(_ t: Double) -> Double {
-            guard let v = vocalsB else { return levelB(t) > 0.7 ? 0.5 : 0 }
+            guard let v = vocalsB else { return levelB(t) > 0.7 ? 0.2 : 0 }
             return value(v, t, 0, 1)
         }
         private func value(_ list: [Float], _ at: Double, _ before: Double, _ after: Double) -> Double {
@@ -151,7 +151,7 @@ enum TransitionPlanner {
             }
             // Geçişten önce şarkı çoktan sönmüşse bekletmek sıkıcıdır.
             t = max(plan.outStart - 12, now)
-            while t < plan.outStart { total += 1.5 * max(0, 0.35 - levelA(t)) * step; t += step }
+            while t < plan.outStart { total += 1.5 * max(0, 0.45 - levelA(t)) * step; t += step }
             // Yeni şarkının atlanan başı
             t = start + step / 2
             while t < plan.inStart {
