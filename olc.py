@@ -49,9 +49,9 @@ for name,nfft,dimf,kind in M:
         ml=ct.convert(tr,inputs=[ct.TensorType("x",ex.shape,dtype=np.float16)],outputs=[ct.TensorType("y",dtype=np.float16)],minimum_deployment_target=ct.target.iOS17,compute_precision=ct.precision.FLOAT16,compute_units=ct.ComputeUnit.CPU_AND_NE)
         p="out/"+name[:-5]+".mlpackage"; ml.save(p)
         import coremltools.optimize.coreml as cto
-        q=cto.palettize_weights(ml,cto.OptimizationConfig(global_config=cto.OpPalettizerConfig(mode="kmeans",nbits=8,granularity="per_tensor"))) if False else cto.linear_quantize_weights(ml,cto.OptimizationConfig(global_config=cto.OpLinearQuantizerConfig(mode="linear_symmetric")))
+        q=cto.linear_quantize_weights(ml,cto.OptimizationConfig(global_config=cto.OpLinearQuantizerConfig(mode="linear_symmetric")))
         q.save(p.replace(".mlpackage","-8bit.mlpackage"))
-        for tag,m in (("fp16",ml),("8bit",q)):
+        for tag,m in () if os.environ.get("NOPRED") else (("fp16",ml),("8bit",q)):
             m.predict({"x":ex.numpy().astype(np.float16)}); t=time.time()
             for _ in range(5): m.predict({"x":ex.numpy().astype(np.float16)})
             dt=(time.time()-t)/5

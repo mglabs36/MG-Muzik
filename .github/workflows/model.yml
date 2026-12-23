@@ -5,6 +5,20 @@ on:
 permissions:
   contents: write
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install -q "numpy<2.3" scipy torch==2.5.1 onnx onnxruntime onnx2torch coremltools soundfile musdb 2>&1 | tail -3
+          sudo apt-get install -y ffmpeg > /dev/null 2>&1 || true
+      - run: NOPRED=1 python -u olc.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: model-linux, path: out }
   olc:
     runs-on: macos-latest
     timeout-minutes: 100
