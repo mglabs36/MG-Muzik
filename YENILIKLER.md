@@ -1,5 +1,8 @@
 # Yenilikler
 
+## 2.4 temizlik
+- Güncelleme sayfasındaki geçici Widget Süreleri bölümü kaldırıldı
+
 ## 2.4 düzeltmesi
 - Widget'ta durdurduktan sonraki yarım dakika içinde oynat, durdur ve sonraki düğmeleri anında çalışır; art arda basışlar yutulmaz
 

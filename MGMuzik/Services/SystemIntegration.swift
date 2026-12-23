@@ -61,7 +61,6 @@ final class SystemIntegration {
             let changedTrack = snapshot.track?.id != last?.track?.id
             last = snapshot
             SharedStore.save(snapshot)
-            PressLog.mark(.written)
             // Düğme uygulamada çalıştığında sistem widget'ı kendiliğinden hep hemen yenilemiyor; istek burada gönderilir.
             if reload { reloadWidgets() }
             if changedTrack {

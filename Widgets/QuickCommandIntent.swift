@@ -16,14 +16,12 @@ struct QuickCommandIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         guard let kind = QuickCommand(rawValue: command) else { return .result() }
-        PressLog.press("widget-" + command)
         let before = QuickSignal.answer
         QuickSignal.send(kind)
         for _ in 0..<110 {
             try? await Task.sleep(nanoseconds: 15_000_000)
-            if QuickSignal.answer != before { PressLog.note("yanıt geldi"); return .result() }
+            if QuickSignal.answer != before { return .result() }
         }
-        PressLog.note("YANIT YOK")
         // Yanıt yoksa uygulama kapanmıştır; widget bundan sonra uygulamayı uyandıran düğmeleri göstersin.
         var state = SharedStore.load()
         state.isPlaying = false

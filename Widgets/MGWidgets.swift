@@ -64,7 +64,6 @@ struct NowPlayingProvider: TimelineProvider {
     }
     /// Sıradaki şarkıların başlangıç anları önceden verilir; geçişte widget uygulamayı beklemez.
     func getTimeline(in context: Context, completion: @escaping (Timeline<NowPlayingEntry>) -> Void) {
-        PressLog.mark(.drawn)
         let entries = SharedStore.load().timeline(from: Date()).prefix(2).map { NowPlayingEntry(date: $0.date, state: $0.state) }
         completion(Timeline(entries: entries, policy: entries.count > 1 ? .atEnd : .never))
     }

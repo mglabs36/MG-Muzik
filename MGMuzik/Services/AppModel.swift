@@ -60,7 +60,6 @@ final class AppModel {
                     QuickSignal.canStart = false
                     self.system.refresh()
                 }
-                PressLog.note("hızlı \(quick.rawValue) bitti: " + (failed ? "BAŞLAMADI" : self.player.isPlaying ? "çalıyor" : "durdu"))
                 QuickSignal.confirm(started: !failed)
             }
         }
@@ -120,8 +119,6 @@ final class AppModel {
         // Sürecin ses başlayana ve bilgi yazılana kadar ayakta kalması istenir; düğme bunu beklemez.
         let wasPlaying = player.isPlaying
         keepAlive()
-        PressLog.mark(.received)
-        PressLog.note("duydu \(command), \(wasPlaying ? "çalıyordu" : "duruyordu")")
         switch command {
         case .toggle: startOrToggle()
         case .setPlaying(let on): if on != player.isPlaying { startOrToggle() }
