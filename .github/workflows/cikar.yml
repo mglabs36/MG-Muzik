@@ -1,0 +1,20 @@
+name: Model Çıkar
+on:
+  push:
+    branches: [model-cikar]
+permissions:
+  contents: write
+jobs:
+  cikar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q "numpy<2.3" torch==2.5.1 onnx onnx2torch coremltools --extra-index-url https://download.pytorch.org/whl/cpu 2>&1 | tail -2
+      - run: python -u cikar.py
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd out && git init -q -b model-cikti && git add -A
+          git -c user.name=model -c user.email=model@users.noreply.github.com commit -qm "Ayırma modeli"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" model-cikti
