@@ -319,7 +319,9 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(remove.exists, "Düzenle silme düğmelerini açmadı")
         remove.tap()
         sleep(1)
-        app.buttons.matching(NSPredicate(format: "label IN {'Delete', 'Sil'}")).firstMatch.tap()
+        shot("56-sira-sil")
+        let confirm = app.buttons.matching(NSPredicate(format: "label IN {'Delete', 'Sil', 'Kaldır', 'Remove'}")).allElementsBoundByIndex.last { $0.isHittable && $0.frame.midX > 250 }
+        if let confirm { confirm.tap() } else { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.43)).tap() }
         sleep(1)
         shot("57-sira-silindi")
         XCTAssertLessThan(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sahil Yolu' OR label CONTAINS 'Uzun Yol' OR label CONTAINS 'Yavaş Dalga'")).count, before)
