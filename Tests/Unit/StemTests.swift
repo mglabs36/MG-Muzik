@@ -94,12 +94,16 @@ final class StemTests: XCTestCase {
         AppSettings.shared.endlessPlay = false
         player.play(track, in: [track, next])
         _ = await wait(5) { player.progress.time > 0.3 }
+        // Yavaş makinede şarkı ayırma bitmeden sona ermesin.
+        player.pause()
         AppSettings.shared.vocalCut = 1
-        var ok = await wait(120) { player.stems.states[track.id] == .ready }
+        var ok = await wait(240) { player.stems.states[track.id] == .ready }
         XCTAssertTrue(ok, "ayrılmadı: \(String(describing: player.stems.states[track.id]))")
-        ok = await wait(90) { player.stems.states[next.id] == .ready }
+        ok = await wait(180) { player.stems.states[next.id] == .ready }
         XCTAssertTrue(ok, "sıradaki hazırlanmadı")
-        if player.currentTrack?.id != track.id { player.play(track, in: [track, next]) }
+        player.play()
+        ok = await wait(3) { player.isAudible }
+        XCTAssertTrue(ok)
         for target in [2.0, 9, 4] {
             player.seek(to: target)
             ok = await wait(3) { player.progress.time > target + 0.4 }
