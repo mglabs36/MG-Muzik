@@ -1,5 +1,14 @@
 # Yenilikler
 
+## 2.5
+- Vokal kısma baştan yapıldı: yapay zekâ vokali telefonda gerçekten ayırır
+- Yeni müzik kısma: müzik kaybolur, yalnızca vokal kalır
+- Sıradaki ekranında Düzenle artık çalışıyor: şarkı sil, sırasını değiştir
+- Şarkı bitince dur (uyku zamanlayıcısında)
+- A–B tekrarı: şarkının seçtiğin bölümü sürekli döner
+- Söz kartı: seçtiğin sözleri kapakla birlikte resim olarak paylaş
+- Açık temada oynatıcıdan açılan sayfaların renkleri düzeltildi
+
 ## 2.4 temizlik
 - Güncelleme sayfasındaki geçici Widget Süreleri bölümü kaldırıldı
 
