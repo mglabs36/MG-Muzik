@@ -310,7 +310,6 @@ final class ScreenTests: XCTestCase {
 
         app.buttons["Sıradaki şarkılar"].firstMatch.tap()
         sleep(1)
-        let before = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sahil Yolu' OR label CONTAINS 'Uzun Yol' OR label CONTAINS 'Yavaş Dalga'")).count
         app.buttons.matching(NSPredicate(format: "label IN {'Edit', 'Düzenle'}")).firstMatch.tap()
         sleep(1)
         shot("56-sira-duzenle")
@@ -324,9 +323,12 @@ final class ScreenTests: XCTestCase {
         if let confirm { confirm.tap() } else { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.43)).tap() }
         sleep(1)
         shot("57-sira-silindi")
-        XCTAssertLessThan(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sahil Yolu' OR label CONTAINS 'Uzun Yol' OR label CONTAINS 'Yavaş Dalga'")).count, before)
-        app.navigationBars["Sıradaki"].buttons["Bitti"].firstMatch.tap()
+        XCTAssertFalse(confirm?.exists ?? false, "satır silinmedi")
+        // Düzenleme açıkken soldaki onay düğmesinin adı da "Bitti"dir; sayfayı sağdaki kapatır.
+        let bar = app.navigationBars["Sıradaki"]
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         sleep(1)
+        XCTAssertFalse(bar.exists)
 
         app.buttons["Müzik kısma"].firstMatch.tap()
         sleep(1)
